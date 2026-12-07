@@ -1612,6 +1612,13 @@ $phReminder = VereineMailTemplates::defaults(VereineMailTemplates::TYPE_REMINDER
 expect(strpos(VereinePlaceholders::fill($phReminder['content'], VereinePlaceholders::circular(array('title' => 'Neue Trikots', 'wording' => 'Wir kaufen 20 Trikots.'),
 	'Max', '30.09.2026', 'https://erp.example.test/custom/vereine/circulars.php?id=3') + $phValues), "Hallo Max, im Vorstand von THE LION SQUAD fehlt noch deine Stimme") === 0,
 	'the reminder of a circular resolution');
+// ODT documents of a member get Dolibarr's e-mail placeholders of the member, never the password, never over a value (#285).
+same(array('__MEMBER_FIRSTNAME__' => 'Erika', '__MEMBER_ID__' => '7', '__MEMBER_PHOTO__' => ''),
+	VereinePlaceholders::missingMemberValues(array('__MEMBER_FIRSTNAME__' => 'Erika', '__MEMBER_LASTNAME__' => 'Muster', '__MEMBER_ID__' => 7,
+		'__MEMBER_PASSWORD__' => 'geheim', '__MEMBER_PHOTO__' => null, '__REF__' => 'M-7', 'mymember_firstname' => 'Erika'),
+		array('__MEMBER_LASTNAME__' => 'Vorhanden', 'mymember_firstname' => 'Erika')),
+	'only missing member placeholders are added, without the password and without other placeholders');
+same(array(), VereinePlaceholders::missingMemberValues(array(), array()), 'nothing from Dolibarr, nothing added');
 same("Hallo <b>__VEREINE_UNBEKANNT__</b><br>A &amp; B<br>\nC", VereinePlaceholders::fill('Hallo <b>__VEREINE_UNBEKANNT__</b><br>__VEREINE_X__',
 	array('__VEREINE_X__' => "A & B\nC"), true), 'in HTML values are escaped and keep their line breaks; unknown placeholders stay');
 same("Hallo Erika,\nschön & gut\nGruß", VereineMailTemplates::plain("<p>Hallo Erika,<br>schön &amp; gut</p>\n<p>Gruß</p>"), 'an HTML template as text for a letter');
