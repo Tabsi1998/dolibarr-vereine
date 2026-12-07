@@ -328,6 +328,7 @@ CONTRACTS = (
     ("htdocs/comm/action/class/actioncomm.class.php", "public $userownerid;", "the event belongs to the user who records the function"),
     ("htdocs/core/lib/pdf.lib.php", "function pdf_getInstance($format = '', $metric = 'mm', $pagetype = 'P')", "the report letter as PDF"),
     ("htdocs/core/lib/pdf.lib.php", "function pdf_getPDFFont($outputlangs)", "font of the report letter"),
+    ("htdocs/core/lib/pdf.lib.php", "function pdf_getFormat($outputlangs = null, $mode = 'setup')", "page size of the PDF/A documents and of the application template (#286)"),
     ("htdocs/core/lib/functions.lib.php", "function dolChmod($filepath, $newmask = '')", "permissions of the stored report letter"),
     # User groups through functions (issue #79)
     ("htdocs/user/class/user.class.php", "public function SetInGroup($group, $entity, $notrigger = 0)", "a confirmed suggestion adds the holder's user to the group"),

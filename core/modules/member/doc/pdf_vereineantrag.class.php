@@ -68,6 +68,16 @@ class pdf_vereineantrag extends ModelePDFCards
 	public $warnings = array();
 
 	/**
+	 * @var float Page width in mm; Dolibarr's member setup shows it for every PDF template (#286)
+	 */
+	public $page_largeur = 0;
+
+	/**
+	 * @var float Page height in mm
+	 */
+	public $page_hauteur = 0;
+
+	/**
 	 * Constructor.
 	 *
 	 * @param DoliDB $db Database handler
@@ -79,6 +89,10 @@ class pdf_vereineantrag extends ModelePDFCards
 		$langs->loadLangs(array('main', 'vereine@vereine'));
 		$this->db = $db;
 		$this->description = $langs->trans('VereineApplicationTemplate');
+		// The form is built on the page Dolibarr is set up for (VereinePdf), so the template reports that one.
+		$format = pdf_getFormat();
+		$this->page_largeur = $format['width'];
+		$this->page_hauteur = $format['height'];
 	}
 
 	// phpcs:disable PEAR.NamingConventions.ValidFunctionName.ScopeNotCamelCaps
