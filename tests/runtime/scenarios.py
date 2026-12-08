@@ -4916,6 +4916,12 @@ def application(stack: Stack) -> str:
     filled = pdf_text(stack, "adherent")
     for word in ("Mitgliedsantrag", "Bezahlt", "Vereinsheim"):
         expect(word in filled, f"the application of the member lacks {word!r}")
+    # Dolibarr's member setup lists the template with its page size and no warning (#286).
+    # Dolibarr's page raises the warning in its own code, so it is only in the log.
+    member_setup = page_ok(browser.get("/adherents/admin/member.php"), "Dolibarr's member setup with the application template")
+    expect("vereineantrag" in member_setup.text, "Dolibarr's member setup does not list the application template")
+    undefined = re.findall(r"Undefined property: pdf_vereineantrag::\$\w+", stack.log())
+    expect(not undefined, f"Dolibarr's member setup misses properties of the application template: {sorted(set(undefined))}")
     logged = stack.value(f"SELECT COUNT(*) FROM llx_vereine_log WHERE fk_adherent = {member} AND action = 'application_pdf'")
     expect(logged == "1", f"{logged} entries about the application of the member, expected 1")
 

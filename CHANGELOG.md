@@ -14,6 +14,11 @@ Vorabversionen. Der Abschnitt einer Version ist der Text ihres GitHub-Releases.
 - README und Handbuch nennen den Reiter am Geschäftspartner („Verein“) und die Einstellungsseite
   „Kanäle, Konten und Partner“ richtig.
 
+### Behoben
+
+- *Mitglieder – Einstellungen* zeigt beim Mitgliedsantrag keine Warnung „Undefined property
+  page_largeur/page_hauteur“ mehr; die Vorlage nennt Breite und Höhe der eingestellten Seite (#286).
+
 ## [1.9.0] - 2026-10-03
 
 Partner und Sponsoren für die Website: mit Logo und Banner, jeweils für hellen und dunklen Hintergrund.
