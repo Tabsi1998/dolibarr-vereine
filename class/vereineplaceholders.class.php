@@ -208,15 +208,16 @@ class VereinePlaceholders
 	 *
 	 * Dolibarr fills __MEMBER_FIRSTNAME__ and its siblings only in e-mails; its ODT template for members knows
 	 * mymember_firstname and so on. Templates written for e-mails, and the sample of this module, use the first.
-	 * The password stays out: no document needs it.
+	 * The password is always empty text: no document needs it, and an empty value keeps the placeholder from
+	 * standing visibly in the document.
 	 *
 	 * @param array<string,mixed>  $common Values of Dolibarr's getCommonSubstitutionArray() for the member
-	 * @param array<string,mixed>  $have   Placeholders the document has so far; they win
+	 * @param array<string,mixed>  $have   Placeholders the document has so far; they win, except the password
 	 * @return array<string,string>
 	 */
 	public static function missingMemberValues(array $common, array $have)
 	{
-		$missing = array();
+		$missing = array('__MEMBER_PASSWORD__' => '');
 		foreach ($common as $key => $value) {
 			if (strpos((string) $key, '__MEMBER_') !== 0 || $key === '__MEMBER_PASSWORD__' || array_key_exists($key, $have)) {
 				continue;
