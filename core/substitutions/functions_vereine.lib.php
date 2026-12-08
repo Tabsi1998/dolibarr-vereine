@@ -22,7 +22,7 @@
  */
 
 /**
- * Add the placeholders of the association, and those of a member when the e-mail is about one.
+ * Add the placeholders of the association, and those of a member when the e-mail or document is about one.
  *
  * Dolibarr calls this function for every e-mail it prepares and for the list of placeholders in its
  * template editor. There the placeholders of meetings and circular resolutions are listed as well,
@@ -36,7 +36,7 @@
  */
 function vereine_completesubstitutionarray(&$substitutionarray, $outputlangs, $object, $parameters)
 {
-	global $db;
+	global $db, $langs;
 
 	if (!isModEnabled('vereine')) {
 		return;
@@ -49,6 +49,13 @@ function vereine_completesubstitutionarray(&$substitutionarray, $outputlangs, $o
 	if (is_object($object) && isset($object->element) && $object->element === 'member' && !empty($object->id)) {
 		foreach ($placeholders->memberValues((int) $object->id) as $key => $value) {
 			$substitutionarray[$key] = $value;
+		}
+		// An ODT template of Dolibarr gets mymember_* only; the placeholders e-mails know are added (#285).
+		if (!isset($substitutionarray['__MEMBER_ID__'])) {
+			$common = getCommonSubstitutionArray(is_object($outputlangs) ? $outputlangs : $langs, 0, null, $object, array('object'));
+			foreach (VereinePlaceholders::missingMemberValues($common, $substitutionarray) as $key => $value) {
+				$substitutionarray[$key] = $value;
+			}
 		}
 	}
 	$listing = is_array($parameters) && isset($parameters['mode']) && in_array($parameters['mode'], array('formemail', 'formemailwithlines', 'formemailforlines'), true);

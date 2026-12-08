@@ -4992,6 +4992,10 @@ def application(stack: Stack) -> str:
     expect("123456789" in text and "Bezahlt" in text, f"the filled template misses the association or the member: {text[:200]!r}")
     expect("{__VEREINE_MITGLIED_ART__}" not in text and "{__VEREINE_ZVR__}" not in text, "placeholders of the module stayed in the document")
     expect("Beitragspflichtig" in text, "the member type is missing in the filled template")
+    # Dolibarr's member placeholders of e-mails work in ODT templates too (#285).
+    name = " ".join(stack.sql(f"SELECT firstname, lastname FROM llx_adherent WHERE rowid = {member}")[0])
+    expect("{__MEMBER_" not in text and f"und {html.escape(name, quote=False)}," in text,
+           f"Dolibarr's member placeholders were not filled in the document, expected 'und {name},'")
 
     reader = stack.browser("rtreader")
     page = page_ok(reader.get(base), "the applications for somebody who may only read members")

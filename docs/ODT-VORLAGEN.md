@@ -54,10 +54,17 @@ Mitglieds, Beitrag der Mitgliedsart und Einwilligungen.
 | `__VEREINE_MITGLIED_FUNKTIONEN__` | Funktionen des Mitglieds heute |
 | `__VEREINE_MITGLIED_EINWILLIGUNGEN__` | Einwilligungen mit Stand und Version |
 
-Dazu kommen **alle Platzhalter von Dolibarr** für Mitglieder, etwa `{__MEMBER_FIRSTNAME__}`,
-`{__MEMBER_LASTNAME__}`, `{__MEMBER_ADDRESS__}`, `{__MEMBER_ZIP__}`, `{__MEMBER_TOWN__}`,
-`{__MEMBER_EMAIL__}`. Die vollständige Liste zeigt Dolibarr selbst beim Bearbeiten einer
-E-Mail-Vorlage.
+Dazu kommen die **Platzhalter von Dolibarr** für Mitglieder, in zwei Schreibweisen:
+
+- Wie in E-Mail-Vorlagen, etwa `{__MEMBER_FIRSTNAME__}`, `{__MEMBER_LASTNAME__}`,
+  `{__MEMBER_ADDRESS__}`, `{__MEMBER_ZIP__}`, `{__MEMBER_TOWN__}`, `{__MEMBER_EMAIL__}`,
+  `{__MEMBER_TYPE__}`, `{__MEMBER_LAST_SUBSCRIPTION_DATE_END__}`. Die vollständige Liste zeigt
+  Dolibarr beim Bearbeiten einer E-Mail-Vorlage. Dolibarrs ODT-Vorlagen kennen diese Schreibweise von
+  sich aus nicht; das Modul setzt sie bei Mitgliedern ein. Nur `{__MEMBER_PASSWORD__}` bleibt leer:
+  Das Passwort steht nie in einem Dokument.
+- Die eigene Schreibweise der ODT-Vorlagen, etwa `{mymember_firstname}`, `{mymember_lastname}`,
+  `{mymember_address}`, `{mymember_zip}`, `{mymember_town}`, `{mymember_email}`,
+  `{mymember_birth}` und Zusatzfelder als `{mymember_options_<code>}`.
 
 ## Ehrlich gesagt
 

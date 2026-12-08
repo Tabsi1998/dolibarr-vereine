@@ -18,6 +18,11 @@ Vorabversionen. Der Abschnitt einer Version ist der Text ihres GitHub-Releases.
 
 - *Mitglieder – Einstellungen* zeigt beim Mitgliedsantrag keine Warnung „Undefined property
   page_largeur/page_hauteur“ mehr; die Vorlage nennt Breite und Höhe der eingestellten Seite (#286).
+- ODT-Vorlagen für Mitglieder füllen jetzt Dolibarrs Platzhalter `{__MEMBER_FIRSTNAME__}`,
+  `{__MEMBER_LASTNAME__}` und die übrigen `__MEMBER_…__`. Dolibarr kennt sie nur in E-Mails, in
+  ODT-Dokumenten nur `{mymember_…}`; die Mustervorlage `vereinsvereinbarung.odt` blieb dadurch
+  ohne Namen und Anschrift. `{__MEMBER_PASSWORD__}` bleibt leer. Die Anleitung nennt beide
+  Schreibweisen (#285).
 
 ## [1.9.0] - 2026-10-03
 
