@@ -59,6 +59,11 @@ class VereineMeetings
 	public $rowErrors = array();
 
 	/**
+	 * @var array{notified:int,failed:int,letters:int,late:string} What the last change of title, day or time told those invited (#290)
+	 */
+	public $notice = array('notified' => 0, 'failed' => 0, 'letters' => 0, 'late' => '');
+
+	/**
 	 * Constructor.
 	 *
 	 * @param DoliDB $db Database handler
@@ -148,6 +153,11 @@ class VereineMeetings
 			if ($current['agenda'] !== $meeting['agenda'] && $this->moveNotes($id, VereineMinutesRules::remap($current['agenda'], $meeting['agenda'])) < 0) {
 				return -1;
 			}
+			// A new title, day or time goes into the history of the meeting, planned or not (#290).
+			$changes = VereineMeetingRules::changes($current, $meeting);
+			if ($changes && $this->recordChange($current, $changes, $user) < 0) {
+				return -1;
+			}
 			return (int) $id;
 		}
 		$sql = "INSERT INTO ".MAIN_DB_PREFIX."vereine_meeting (entity, kind, title, meeting_day, meeting_time, format, status, datec)";
@@ -214,7 +224,7 @@ class VereineMeetings
 		$entity = (int) $conf->entity;
 		$invited = count($this->invitations((int) $id));
 		$statements = array();
-		foreach (array('vereine_meeting_invitation', 'vereine_meeting_response', 'vereine_meeting_note') as $table) {
+		foreach (array('vereine_meeting_invitation', 'vereine_meeting_response', 'vereine_meeting_note', 'vereine_meeting_change') as $table) {
 			$statements[] = "DELETE FROM ".MAIN_DB_PREFIX.$table." WHERE fk_meeting = ".((int) $id)." AND entity = ".$entity;
 		}
 		$statements[] = "UPDATE ".MAIN_DB_PREFIX."vereine_arrear SET fk_meeting = 0 WHERE fk_meeting = ".((int) $id)." AND entity = ".$entity;
@@ -236,9 +246,10 @@ class VereineMeetings
 				dol_syslog(__METHOD__.' agenda event '.((int) $meeting['actioncomm_id']).': '.$event->error, LOG_WARNING);
 			}
 		}
-		$letters = self::lettersPath((int) $id);
-		if (is_file($letters)) {
-			dol_delete_file($letters);
+		foreach (array_merge(array(self::lettersPath((int) $id)), glob(dirname(self::lettersPath((int) $id)).'/einladung-'.((int) $id).'-aenderung-*-briefe.pdf') ?: array()) as $letters) {
+			if (is_file($letters)) {
+				dol_delete_file($letters);
+			}
 		}
 		VereineLog::add($this->db, $user, VereineLog::MEETING_DELETED, 0, 0, $meeting['kind'].' '.$meeting['day'].' '.$meeting['title'].' ('.$meeting['status'].', '.$invited.' invited)');
 		// An assembly applications have heard of is gone for them too (#271).
@@ -530,6 +541,246 @@ class VereineMeetings
 		VereineLog::add($this->db, $user, VereineLog::MEETING_STATUS, 0, 0, $meeting['title'].': started');
 		$this->announce($meeting, VereineChangeRules::KIND_UPDATED, 'started', $user);
 		return 1;
+	}
+
+	/**
+	 * Change the title, the day or the time of a meeting after it was planned, invited or held (#290).
+	 *
+	 * The agenda event follows, the change goes into the history and the log, applications following the change
+	 * feed learn of it. While the meeting is invited and has not begun, those invited can be told: an e-mail to each
+	 * reached by e-mail, with the invitation as it is now, and a letter for each invited by letter. What was told is
+	 * in $notice.
+	 *
+	 * @param int                 $id          Meeting
+	 * @param array<string,mixed> $entered     Keys title, day, time
+	 * @param bool                $notify      Whether to tell those invited
+	 * @param User                $user        Who changes
+	 * @param Translate           $outputlangs Language of the notice
+	 * @return int Id of the change, 0 when refused (see errors), -1 on error
+	 */
+	public function reschedule($id, array $entered, $notify, $user, $outputlangs)
+	{
+		global $conf;
+
+		$this->errors = array();
+		$this->notice = array('notified' => 0, 'failed' => 0, 'letters' => 0, 'late' => '');
+		$meeting = $this->fetch($id);
+		if ($meeting === null) {
+			$this->errors = array('VereineMeetingErrorStatus');
+			return 0;
+		}
+		$fields = array();
+		foreach (VereineMeetingRules::CHANGE_FIELDS as $field) {
+			$fields[$field] = isset($entered[$field]) ? $entered[$field] : '';
+		}
+		$after = array_merge($meeting, array_intersect_key(VereineMeetingRules::normalize($fields + $meeting), $fields));
+		$statutes = new VereineStatutes($this->db);
+		$rules = $statutes->rules();
+		// Only what can change here is checked: a place or format the statutes no longer allow does not stop moving the meeting.
+		$this->errors = array_values(array_intersect(VereineMeetingRules::validate($after, $rules), array('VereineMeetingErrorTitle', 'VereineMeetingErrorMoment')));
+		$changes = VereineMeetingRules::changes($meeting, $after);
+		$records = $this->records((int) $id);
+		$this->errors = array_merge($this->errors, VereineMeetingRules::changeRefused($meeting, $changes, $records['minutes'] > 0, $records['resolutions']));
+		if ($this->errors) {
+			return 0;
+		}
+		$this->db->begin();
+		$sql = "UPDATE ".MAIN_DB_PREFIX."vereine_meeting SET title = '".$this->db->escape($after['title'])."', meeting_day = '".$this->db->escape($after['day'])."',";
+		$sql .= " meeting_time = '".$this->db->escape($after['time'])."', fk_user_modif = ".((int) $user->id);
+		$sql .= " WHERE rowid = ".((int) $id)." AND entity = ".((int) $conf->entity);
+		if (!$this->db->query($sql)) {
+			$this->error = $this->db->lasterror();
+			$this->db->rollback();
+			return -1;
+		}
+		$changeId = $this->recordChange($meeting, $changes, $user);
+		if ($changeId < 0) {
+			$this->db->rollback();
+			return -1;
+		}
+		$this->db->commit();
+		$this->moveEvent($meeting, $after, $user);
+		// Applications that know the assembly fetch it again (#271).
+		if ($meeting['invited_at'] > 0) {
+			$this->announce($meeting, VereineChangeRules::KIND_UPDATED, '', $user);
+		}
+		if ($meeting['invited_at'] > 0 && VereineMeetingRules::changeLate($after, dol_print_date($meeting['invited_at'], '%Y-%m-%d', 'tzserver'), $rules)) {
+			$this->notice['late'] = VereineMeetingRules::inviteBy($after, $rules);
+		}
+		if ($notify && VereineMeetingRules::noticeOffered($meeting) && $this->tell($meeting, $after, $changeId, $rules, $user, $outputlangs) < 0) {
+			return -1;
+		}
+		return $changeId;
+	}
+
+	/**
+	 * The history of a meeting's title, day and time, newest first (#290).
+	 *
+	 * @param int $id Meeting
+	 * @return array<int,array<string,mixed>> Keys id, status, old_title, new_title, old_day, new_day, old_time, new_time, notified, failed, letters, user, date
+	 */
+	public function history($id)
+	{
+		global $conf;
+
+		$sql = "SELECT c.rowid, c.status, c.old_title, c.new_title, c.old_day, c.new_day, c.old_time, c.new_time, c.notified, c.failed, c.letters, c.datec,";
+		$sql .= " u.firstname, u.lastname, u.login FROM ".MAIN_DB_PREFIX."vereine_meeting_change as c LEFT JOIN ".MAIN_DB_PREFIX."user as u ON u.rowid = c.fk_user";
+		$sql .= " WHERE c.fk_meeting = ".((int) $id)." AND c.entity = ".((int) $conf->entity)." ORDER BY c.datec DESC, c.rowid DESC";
+		$resql = $this->db->query($sql);
+		if (!$resql) {
+			$this->error = $this->db->lasterror();
+			return array();
+		}
+		$rows = array();
+		while ($obj = $this->db->fetch_object($resql)) {
+			$name = trim($obj->firstname.' '.$obj->lastname);
+			$rows[] = array('id' => (int) $obj->rowid, 'status' => (string) $obj->status, 'old_title' => (string) $obj->old_title, 'new_title' => (string) $obj->new_title,
+				'old_day' => (string) $obj->old_day, 'new_day' => (string) $obj->new_day, 'old_time' => (string) $obj->old_time, 'new_time' => (string) $obj->new_time,
+				'notified' => (int) $obj->notified, 'failed' => (int) $obj->failed, 'letters' => (int) $obj->letters,
+				'user' => $name !== '' ? $name : (string) $obj->login, 'date' => $this->db->jdate($obj->datec));
+		}
+		$this->db->free($resql);
+		return $rows;
+	}
+
+	/**
+	 * Path of the letters that tell of a change of a meeting (#290).
+	 *
+	 * @param int $id       Meeting
+	 * @param int $changeId Change
+	 * @return string
+	 */
+	public static function changeLettersPath($id, $changeId)
+	{
+		return dirname(self::lettersPath($id)).'/einladung-'.((int) $id).'-aenderung-'.((int) $changeId).'-briefe.pdf';
+	}
+
+	/**
+	 * Keep a change of title, day or time in the history and the log (#290).
+	 *
+	 * @param array<string,mixed>                    $meeting Meeting as it was
+	 * @param array<string,array{0:string,1:string}> $changes What changed
+	 * @param User                                   $user    Who changed it
+	 * @return int Id of the change, -1 on error
+	 */
+	private function recordChange(array $meeting, array $changes, $user)
+	{
+		global $conf;
+
+		$value = function ($field, $index) use ($meeting, $changes) {
+			return isset($changes[$field]) ? $changes[$field][$index] : (string) $meeting[$field];
+		};
+		$sql = "INSERT INTO ".MAIN_DB_PREFIX."vereine_meeting_change (entity, fk_meeting, status, old_title, new_title, old_day, new_day, old_time, new_time, fk_user, datec)";
+		$sql .= " VALUES (".((int) $conf->entity).", ".((int) $meeting['id']).", '".$this->db->escape($meeting['status'])."',";
+		foreach (VereineMeetingRules::CHANGE_FIELDS as $field) {
+			$sql .= " '".$this->db->escape($value($field, 0))."', '".$this->db->escape($value($field, 1))."',";
+		}
+		$sql .= " ".((int) $user->id).", '".$this->db->idate(dol_now())."')";
+		if (!$this->db->query($sql)) {
+			$this->error = $this->db->lasterror();
+			return -1;
+		}
+		$changeId = (int) $this->db->last_insert_id(MAIN_DB_PREFIX.'vereine_meeting_change');
+		$said = array();
+		foreach ($changes as $field => $pair) {
+			$said[] = $field.' '.$pair[0].' -> '.$pair[1];
+		}
+		VereineLog::add($this->db, $user, VereineLog::MEETING_CHANGED, 0, 0, $meeting['title'].' ('.$meeting['status'].'): '.implode(', ', $said));
+		return $changeId;
+	}
+
+	/**
+	 * Move the agenda event of a meeting to its new title, day and time, keeping its length (#290).
+	 *
+	 * @param array<string,mixed> $before Meeting as it was, with actioncomm_id
+	 * @param array<string,mixed> $after  Meeting as it is now
+	 * @param User                $user   Who changed it
+	 * @return void
+	 */
+	private function moveEvent(array $before, array $after, $user)
+	{
+		if ((int) $before['actioncomm_id'] < 1 || !isModEnabled('agenda')) {
+			return;
+		}
+		require_once DOL_DOCUMENT_ROOT.'/comm/action/class/actioncomm.class.php';
+		$event = new ActionComm($this->db);
+		if ($event->fetch((int) $before['actioncomm_id']) <= 0) {
+			dol_syslog(__METHOD__.' agenda event '.((int) $before['actioncomm_id']).' not found', LOG_WARNING);
+			return;
+		}
+		$length = (int) $event->datef > (int) $event->datep ? (int) $event->datef - (int) $event->datep : 7200;
+		$event->label = $after['title'];
+		$event->datep = dol_mktime((int) substr($after['time'], 0, 2), (int) substr($after['time'], 3, 2), 0, (int) substr($after['day'], 5, 2),
+			(int) substr($after['day'], 8, 2), (int) substr($after['day'], 0, 4));
+		$event->datef = $event->datep + $length;
+		if ($event->update($user) < 0) {
+			dol_syslog(__METHOD__.' agenda event '.((int) $before['actioncomm_id']).': '.$event->error, LOG_WARNING);
+		}
+	}
+
+	/**
+	 * Tell those invited of a change (#290): the invitation as it is now, with what changed in front of it.
+	 *
+	 * By e-mail to everyone the invitation reached by e-mail, by letter to everyone invited by letter. Whoever the
+	 * invitation did not reach gets it through resending, already with the new data.
+	 *
+	 * @param array<string,mixed> $before      Meeting as it was
+	 * @param array<string,mixed> $after       Meeting as it is now
+	 * @param int                 $changeId    Change
+	 * @param array<string,mixed> $rules       Normalized rules of the statutes
+	 * @param User                $user        Who changed it
+	 * @param Translate           $outputlangs Language
+	 * @return int Number told, -1 on error
+	 */
+	private function tell(array $before, array $after, $changeId, array $rules, $user, $outputlangs)
+	{
+		global $conf;
+
+		$outputlangs->load('vereine@vereine');
+		$lead = $outputlangs->transnoentities('VereineMeetingChangeLead', $before['title'],
+			$outputlangs->transnoentities('VereineMeetingChangeMoment', vereineMeetingDay($before['day'], $outputlangs), $before['time']), $after['title'],
+			$outputlangs->transnoentities('VereineMeetingChangeMoment', vereineMeetingDay($after['day'], $outputlangs), $after['time']));
+		$members = array();
+		foreach ($this->members($after['day']) as $member) {
+			$members[$member['id']] = $member;
+		}
+		$mail = new VereineMail($this->db);
+		$templates = new VereineMailTemplates($this->db);
+		$letters = array();
+		foreach ($this->invitations((int) $before['id']) as $invitation) {
+			$recipient = array('member_id' => $invitation['member_id'], 'name' => $invitation['name'], 'email' => $invitation['email'],
+				'channel' => $invitation['channel'], 'voting' => $invitation['voting']);
+			if ($invitation['channel'] === VereineMeetingRules::CHANNEL_LETTER) {
+				$letters[] = $recipient + array('address' => isset($members[$recipient['member_id']]) ? $members[$recipient['member_id']] : array());
+				continue;
+			}
+			if (!$invitation['sent_at']) {
+				continue;
+			}
+			$composed = $templates->compose(VereineMailTemplates::TYPE_INVITATION, $this->invitationValues($after, $recipient, $rules, $outputlangs), $outputlangs);
+			$body = $composed['html'] ? dol_escape_htmltag($lead).'<br><br>'.$composed['body'] : $lead."\n\n".$composed['body'];
+			if ($mail->send($outputlangs->transnoentities('VereineMeetingChangeMailSubject', $composed['subject']), $invitation['email'], $body, 'meeting'.$before['id'],
+				array(), array(), array(), $composed['html'])) {
+				$this->notice['notified']++;
+			} else {
+				$this->notice['failed']++;
+			}
+		}
+		if ($letters) {
+			if ($this->buildLetters($after, $letters, $rules, $outputlangs, self::changeLettersPath($before['id'], $changeId), $lead) === '') {
+				return -1;
+			}
+			$this->notice['letters'] = count($letters);
+		}
+		$sql = "UPDATE ".MAIN_DB_PREFIX."vereine_meeting_change SET notified = ".((int) $this->notice['notified']).", failed = ".((int) $this->notice['failed']).",";
+		$sql .= " letters = ".((int) $this->notice['letters'])." WHERE rowid = ".((int) $changeId)." AND entity = ".((int) $conf->entity);
+		if (!$this->db->query($sql)) {
+			$this->error = $this->db->lasterror();
+			return -1;
+		}
+		VereineLog::add($this->db, $user, VereineLog::MEETING_CHANGED, 0, 0, $after['title'].': notice '.$this->notice['notified'].' e-mails, '
+			.$this->notice['failed'].' failed, '.$this->notice['letters'].' letters');
+		return $this->notice['notified'] + $this->notice['letters'];
 	}
 
 	/**
@@ -1072,16 +1323,18 @@ class VereineMeetings
 	 * @param array<int,array<string,mixed>> $letters     Recipients with their member under address
 	 * @param array<string,mixed>            $rules       Normalized rules of the statutes
 	 * @param Translate                      $outputlangs Language
+	 * @param string                         $file        Path of the PDF, empty for the letters of the invitation
+	 * @param string                         $lead        What to say before the invitation, such as what changed (#290)
 	 * @return string Path, empty on error
 	 */
-	private function buildLetters(array $meeting, array $letters, array $rules, $outputlangs)
+	private function buildLetters(array $meeting, array $letters, array $rules, $outputlangs, $file = '', $lead = '')
 	{
 		global $mysoc;
 
 		require_once DOL_DOCUMENT_ROOT.'/core/lib/pdf.lib.php';
 		require_once DOL_DOCUMENT_ROOT.'/core/lib/files.lib.php';
 
-		$file = self::lettersPath($meeting['id']);
+		$file = $file !== '' ? $file : self::lettersPath($meeting['id']);
 		if (dol_mkdir(dirname($file)) < 0) {
 			$this->error = 'cannot create '.dirname($file);
 			return '';
@@ -1105,9 +1358,14 @@ class VereineMeetings
 			$pdf->MultiCell(0, 5, trim($mysoc->town.', '.dol_print_date(dol_now(), 'day', 'tzserver', $outputlangs), ', '), 0, 'R');
 			$pdf->Ln(4);
 			$pdf->SetFont($font, 'B', 11);
-			$pdf->MultiCell(0, 5, $outputlangs->transnoentities('VereineMeetingMailSubject', $meeting['title'], vereineMeetingDay($meeting['day'], $outputlangs).' '.$meeting['time']), 0, 'L');
+			$subject = $outputlangs->transnoentities('VereineMeetingMailSubject', $meeting['title'], vereineMeetingDay($meeting['day'], $outputlangs).' '.$meeting['time']);
+			$pdf->MultiCell(0, 5, $lead !== '' ? $outputlangs->transnoentities('VereineMeetingChangeMailSubject', $subject) : $subject, 0, 'L');
 			$pdf->Ln(3);
 			$pdf->SetFont($font, '', 10);
+			if ($lead !== '') {
+				$pdf->MultiCell(0, 5, $lead, 0, 'L');
+				$pdf->Ln(3);
+			}
 			$pdf->MultiCell(0, 5, $this->invitationText($meeting, $letter, $rules, $outputlangs), 0, 'L');
 		}
 		$pdf->Output($file, 'F');

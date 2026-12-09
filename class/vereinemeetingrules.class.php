@@ -70,6 +70,9 @@ class VereineMeetingRules
 	/** The steps of a meeting, in their order. */
 	const STEPS = array('plan', 'invite', 'meet', 'minutes', 'close');
 
+	/** What may change of a meeting once it is invited (#290). */
+	const CHANGE_FIELDS = array('title', 'day', 'time');
+
 	/** What recorded in a meeting keeps it from being deleted (#266), in the order they are named. */
 	const RECORDS = array('attendance', 'votes', 'minutes', 'documents', 'ballots', 'motions', 'resolutions', 'agreements');
 
@@ -307,6 +310,82 @@ class VereineMeetingRules
 			return 'law';
 		}
 		return VereineStatuteRules::addYears($last, (int) $rules['general_years']) < $today ? 'statutes' : '';
+	}
+
+	/**
+	 * What changes of the title, the day and the time of a meeting (#290).
+	 *
+	 * @param array<string,mixed> $before Meeting as it is
+	 * @param array<string,mixed> $after  Meeting as entered
+	 * @return array<string,array{0:string,1:string}> Old and new value by field of CHANGE_FIELDS, only the fields that differ
+	 */
+	public static function changes(array $before, array $after)
+	{
+		$changes = array();
+		foreach (self::CHANGE_FIELDS as $field) {
+			$old = trim((string) (isset($before[$field]) ? $before[$field] : ''));
+			$new = trim((string) (isset($after[$field]) ? $after[$field] : ''));
+			if ($old !== $new) {
+				$changes[$field] = array($old, $new);
+			}
+		}
+		return $changes;
+	}
+
+	/**
+	 * Why the title, the day or the time of a meeting may not change (#290).
+	 *
+	 * A meeting called off stays as it was called off; one with final minutes stays as the minutes say, they were
+	 * approved and possibly signed. The day of a meeting whose resolutions are in the register stays, their numbers
+	 * and days come from it.
+	 *
+	 * @param array<string,mixed>                    $meeting     Meeting as it is, with status
+	 * @param array<string,array{0:string,1:string}> $changes     What changes, see changes()
+	 * @param bool                                   $final       Whether the minutes have a final version
+	 * @param int                                    $resolutions Entries of the register from the meeting
+	 * @return array<int,string> Language keys, empty when the change is allowed
+	 */
+	public static function changeRefused(array $meeting, array $changes, $final, $resolutions)
+	{
+		$reasons = array();
+		if ((string) $meeting['status'] === self::STATUS_CANCELLED) {
+			$reasons[] = 'VereineMeetingChangeErrorCancelled';
+		}
+		if ($final) {
+			$reasons[] = 'VereineMeetingChangeErrorFinal';
+		}
+		if (isset($changes['day']) && (int) $resolutions > 0) {
+			$reasons[] = 'VereineMeetingChangeErrorResolutions';
+		}
+		if (!$changes && !$reasons) {
+			$reasons[] = 'VereineMeetingChangeErrorNothing';
+		}
+		return $reasons;
+	}
+
+	/**
+	 * Whether those invited are to be told of a change: the invitation went out and the meeting has not begun (#290).
+	 *
+	 * @param array<string,mixed> $meeting Meeting with status and started_at
+	 * @return bool
+	 */
+	public static function noticeOffered(array $meeting)
+	{
+		return (string) $meeting['status'] === self::STATUS_INVITED && empty($meeting['started_at']);
+	}
+
+	/**
+	 * Whether an invitation sent on a day comes too late for the meeting on its new day, as the statutes count (#290).
+	 *
+	 * @param array<string,mixed> $meeting    Meeting with kind and the new day
+	 * @param string              $invitedDay Day the invitation went out, YYYY-MM-DD
+	 * @param array<string,mixed> $rules      Normalized rules of the statutes
+	 * @return bool
+	 */
+	public static function changeLate(array $meeting, $invitedDay, array $rules)
+	{
+		$by = self::inviteBy($meeting, $rules);
+		return $by !== '' && VereineStatuteRules::isDate($invitedDay) && (string) $invitedDay > $by;
 	}
 
 	/**

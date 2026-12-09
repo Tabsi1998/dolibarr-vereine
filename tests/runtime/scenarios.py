@@ -4076,6 +4076,33 @@ def meetings(stack: Stack) -> str:
     expect({int(row[0]) for row in proof} == expected and all(row[1] == "1" for row in proof)
            and stack.value(f"SELECT status FROM llx_vereine_meeting WHERE rowid = {board_id}") == "invited", f"proof of the board invitation: {proof}")
 
+    # Moved and renamed after the invitation: the agenda event follows, the history keeps old and new, the board hears of it (#290).
+    moved_day = (today + datetime.timedelta(days=4)).isoformat()
+    card = page_ok(browser.get(f"{base}?id={board_id}"), "invited board meeting")
+    expect('data-meeting-change-link="1"' in card.text and "data-meeting-invited-already=" in card.text,
+           "an invited meeting offers no change of name and date, or no hint that the invitation went out")
+    mailpit.clear()
+    page_ok(browser.submit(card.form(name="vereinemeetingchange"), {"title": "Vorstandssitzung Herbst verschoben", "day": moved_day, "time": "18:00", "notify": "1"}),
+            "move the board meeting")
+    stored = stack.sql(f"SELECT title, meeting_day, meeting_time FROM llx_vereine_meeting WHERE rowid = {board_id}")
+    history = stack.sql(f"SELECT old_title, old_day, new_day, old_time, new_time, notified, failed FROM llx_vereine_meeting_change WHERE fk_meeting = {board_id}")
+    expect(stored == [["Vorstandssitzung Herbst verschoben", moved_day, "18:00"]]
+           and history == [["Vorstandssitzung Herbst", board_day, moved_day, "19:00", "18:00", str(len(board_mails)), "0"]], f"moved meeting {stored}, history {history}")
+    event = stack.sql(f"SELECT a.label, DATE(a.datep) FROM llx_actioncomm as a INNER JOIN llx_vereine_meeting as m ON m.fk_actioncomm = a.id WHERE m.rowid = {board_id}")
+    expect(event == [["Vorstandssitzung Herbst verschoben", moved_day]], f"the agenda event did not move with the meeting: {event}")
+    told = mailpit.messages()
+    texts = [" ".join((mailpit.message(message["ID"]).get("Text") or "").split()) for message in told]
+    expect(set(received()) == board_mails and all(message.get("Subject", "").startswith("Geändert:") for message in told)
+           and all("wurde geändert" in text and "Vorstandssitzung Herbst verschoben" in text for text in texts),
+           f"notice of the change: {sorted(received())} for {sorted(board_mails)}, subjects {[message.get('Subject') for message in told]}")
+    card = page_ok(browser.get(f"{base}?id={board_id}"), "moved board meeting")
+    expect(card.text.count("data-meeting-change=") == 1, "the history of the meeting is not on its card")
+    mailpit.clear()
+    page_ok(browser.submit(card.form(name="vereinemeetingchange"), {"day": board_day, "time": "19:00"}, drop=("notify",)), "back to the first day, quietly")
+    expect(stack.value(f"SELECT meeting_day FROM llx_vereine_meeting WHERE rowid = {board_id}") == board_day
+           and stack.value(f"SELECT COUNT(*) FROM llx_vereine_meeting_change WHERE fk_meeting = {board_id} AND notified = 0") == "1" and not mailpit.messages(),
+           "a change without notice was not stored, or told someone anyway")
+
     general_day = (today + datetime.timedelta(days=7)).isoformat()
     general = {"kind": "general", "title": "Generalversammlung Runtime", "day": general_day, "time": "18:30", "place": "Vereinsheim",
                "access": "Link im Mitgliederbereich", "agenda": "Begrüßung und Beschlussfähigkeit\nBericht des Vorstands\nWahlen\nAllfälliges"}
@@ -4133,6 +4160,11 @@ def meetings(stack: Stack) -> str:
            "an invited meeting was deleted without being called off")
     event = stack.value(f"SELECT fk_actioncomm FROM llx_vereine_meeting WHERE rowid = {called_off_id}")
     page_ok(browser.submit(page_ok(browser.get(f"{base}?id={called_off_id}"), "invited meeting").form(name="vereinemeetingcancel")), "call the meeting off")
+    page = page_ok(browser.get(f"{base}?id={called_off_id}"), "called off meeting")
+    refused = page_ok(browser.post(f"{base}?id={called_off_id}", [("token", token_of(page)), ("action", "reschedule"), ("title", "Doch nicht"),
+                                                                ("day", board_day), ("time", "19:00")]), "change a called off meeting")
+    expect("data-meeting-change-link" not in page.text and "abgesagte Sitzung bleibt" in html.unescape(refused.text)
+           and stack.value(f"SELECT title FROM llx_vereine_meeting WHERE rowid = {called_off_id}") == "Fällt aus", "a called off meeting was changed")
     delete(called_off_id)
     left = [stack.value(f"SELECT COUNT(*) FROM llx_vereine_meeting WHERE rowid = {called_off_id}"),
             stack.value(f"SELECT COUNT(*) FROM llx_vereine_meeting_invitation WHERE fk_meeting = {called_off_id}"),
@@ -4143,10 +4175,10 @@ def meetings(stack: Stack) -> str:
     expect(denied(reader_page) or ('name="vereinemeeting"' not in reader_page.text and 'name="vereinemeetinginvite"' not in reader_page.text),
            "a user without the right to change members is offered a new meeting or an invitation")
     logged = dict(stack.sql("SELECT action, COUNT(*) FROM llx_vereine_log WHERE action LIKE 'meeting%' GROUP BY action"))
-    expect(logged == {"meeting_created": "4", "meeting_invited": "3", "meeting_status": "2", "meeting_deleted": "2"}, f"meeting log: {logged}")
+    expect(logged == {"meeting_created": "4", "meeting_invited": "3", "meeting_status": "2", "meeting_deleted": "2", "meeting_changed": "3"}, f"meeting log: {logged}")
     return (f"no agenda refused; board meeting: {len(expected)} board members only, not without checking, e-mails exactly to the board, proof; general assembly "
             "in person refused (statutes hybrid), late invitation marked, every active member invited, member without e-mail in the letters PDF, "
-            "note for members without vote, agenda event, held; created by mistake deleted, invited only after calling it off, with invitations "
+            "note for members without vote, agenda event, held; moved after the invitation with agenda event, history and notice, called off unchanged; created by mistake deleted, invited only after calling it off, with invitations "
             "and agenda event; copy fills a new meeting; held not deletable; reader cannot create; log")
 
 
@@ -4314,6 +4346,13 @@ def minutes(stack: Stack) -> str:
     page_ok(browser.submit(page.form(name="vereinemeetingfinalize"), {"approved_on": stack.notes["website"]["dates"]["today"], "note": "Beschluss der Generalversammlung"}), "final version")
     version = stack.sql(f"SELECT rowid, version, approved_on IS NOT NULL, LENGTH(doc_sha) FROM llx_vereine_meeting_minutes WHERE fk_meeting = {meeting}")
     expect(version and version[0][1] == "1" and version[0][2] == "1" and version[0][3] == "64", f"the final version: {version}")
+    # Final minutes keep the name and the day of the meeting as they say (#290).
+    page = page_ok(browser.get(f"{base}?id={meeting}"), "meeting with final minutes")
+    title = stack.value(f"SELECT title FROM llx_vereine_meeting WHERE rowid = {meeting}")
+    refused = page_ok(browser.post(f"{base}?id={meeting}", [("token", token_of(page)), ("action", "reschedule"), ("title", "Umbenannt"),
+                                                            ("day", stack.notes["website"]["dates"]["today"]), ("time", "10:00")]), "change a meeting with final minutes")
+    expect('data-meeting-change-link="0"' in page.text and 'name="vereinemeetingchange"' not in page.text and "Protokoll ist freigegeben" in html.unescape(refused.text)
+           and stack.value(f"SELECT title FROM llx_vereine_meeting WHERE rowid = {meeting}") == title, "a meeting with final minutes was offered or took a change")
     run = stack.sql(f"SELECT s.rowid, s.status, COUNT(p.rowid) FROM llx_vereine_signature as s"
                     f" LEFT JOIN llx_vereine_signature_person as p ON p.fk_signature = s.rowid"
                     f" WHERE s.kind = 'minutes' AND s.fk_object = {version[0][0]} GROUP BY s.rowid, s.status")

@@ -329,6 +329,7 @@ CONTRACTS = (
     ("htdocs/comm/action/class/actioncomm.class.php", "public function create(User $user, $notrigger = 0)", "agenda event on the report deadline"),
     ("htdocs/comm/action/class/actioncomm.class.php", "public $elementtype;", "the event is linked to the member"),
     ("htdocs/comm/action/class/actioncomm.class.php", "public $userownerid;", "the event belongs to the user who records the function"),
+    ("htdocs/comm/action/class/actioncomm.class.php", "public function update(User $user, $notrigger = 0)", "the agenda event of a meeting moves with its day and title (#290)"),
     ("htdocs/core/lib/pdf.lib.php", "function pdf_getInstance($format = '', $metric = 'mm', $pagetype = 'P')", "the report letter as PDF"),
     ("htdocs/core/lib/pdf.lib.php", "function pdf_getPDFFont($outputlangs)", "font of the report letter"),
     ("htdocs/core/lib/pdf.lib.php", "function pdf_getFormat($outputlangs = null, $mode = 'setup')", "page size of the PDF/A documents and of the application template (#286)"),

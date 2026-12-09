@@ -98,6 +98,7 @@ $canWrite = $user->hasRight('adherent', 'creer');
 $action = GETPOST('action', 'aZ09');
 $id = GETPOSTINT('id');
 $entered = null;
+$changeEntered = null;
 
 
 /*
@@ -192,6 +193,35 @@ if ($action === 'document') {
 		setEventMessages(null, array_map(array($langs, 'trans'), $meetings->errors), 'errors');
 	}
 	$entered = VereineMeetingRules::normalize($entered);
+} elseif ($action === 'reschedule' && $canWrite) {
+	// Title, day and time after the invitation, with the history and, if wanted, a notice to those invited (#290).
+	$changeEntered = array('title' => GETPOST('title', 'alphanohtml'), 'day' => GETPOST('day', 'alphanohtml'), 'time' => GETPOST('time', 'alphanohtml'));
+	$result = $meetings->reschedule($id, $changeEntered, GETPOSTISSET('notify'), $user, $langs);
+	if ($result > 0) {
+		setEventMessages($langs->trans('VereineMeetingChanged'), null, 'mesgs');
+		if ($meetings->notice['notified'] > 0 || $meetings->notice['letters'] > 0) {
+			setEventMessages($langs->trans('VereineMeetingChangeTold', $meetings->notice['notified'], $meetings->notice['letters']), null, 'mesgs');
+		}
+		if ($meetings->notice['failed'] > 0) {
+			setEventMessages($langs->trans('VereineMeetingChangeFailed', $meetings->notice['failed']), null, 'warnings');
+		}
+		if ($meetings->notice['late'] !== '') {
+			setEventMessages($langs->trans('VereineMeetingChangeLate', vereineFormatDay($meetings->notice['late'])), null, 'warnings');
+		}
+		header('Location: '.$_SERVER['PHP_SELF'].'?id='.$id.'#vereinemeetingchanges');
+		exit;
+	}
+	setEventMessages($result < 0 ? $meetings->error : null, $result < 0 ? null : array_map(array($langs, 'trans'), $meetings->errors), 'errors');
+} elseif ($action === 'changeletters') {
+	$file = VereineMeetings::changeLettersPath($id, GETPOSTINT('change'));
+	if ($meetings->fetch($id) === null || !is_file($file)) {
+		accessforbidden();
+	}
+	header('Content-Type: application/pdf');
+	header('Content-Disposition: attachment; filename="'.basename($file).'"');
+	header('Content-Length: '.filesize($file));
+	readfile($file);
+	exit;
 } elseif ($action === 'invite' && $canWrite) {
 	if (!GETPOSTISSET('checked')) {
 		setEventMessages($langs->trans('VereineMeetingErrorNotChecked'), null, 'errors');
@@ -479,6 +509,86 @@ function vereineMeetingForm(array $meeting, $id, array $suggestions = array(), a
 	print '</table>';
 	print '<div class="center"><input type="submit" class="button button-save" value="'.dol_escape_htmltag($langs->transnoentitiesnoconv('Save')).'"></div>';
 	print '</form>';
+}
+
+/**
+ * Change title, day and time of a meeting after it was invited, and the history of such changes (#290).
+ *
+ * @param VereineMeetings          $meetings Meetings
+ * @param array<string,mixed>      $meeting  Meeting to show
+ * @param array<string,mixed>|null $entered  What was entered and refused, null for the meeting as it is
+ * @param bool                     $canWrite Whether the user may change it
+ * @return void
+ */
+function vereineMeetingChanges($meetings, array $meeting, $entered, $canWrite)
+{
+	global $langs;
+
+	$history = $meetings->history($meeting['id']);
+	$records = $meetings->records($meeting['id']);
+	$refused = array_diff(VereineMeetingRules::changeRefused($meeting, array('title' => array('', '')), $records['minutes'] > 0, $records['resolutions']),
+		array('VereineMeetingChangeErrorNothing'));
+	$offered = $canWrite && $meeting['status'] !== VereineMeetingRules::STATUS_PLANNED && !$refused;
+	if (!$history && !$offered) {
+		return;
+	}
+	print '<br>'.load_fiche_titre($langs->trans('VereineMeetingChangeTitle'), '', '', 0, 'vereinemeetingchanges');
+	if ($offered) {
+		$values = $entered !== null ? $entered : $meeting;
+		print '<a id="vereinemeetingchange"></a>';
+		if (VereineMeetingRules::noticeOffered($meeting)) {
+			$sent = count(array_filter($meetings->invitations($meeting['id']), function ($invitation) {
+				return !empty($invitation['sent_at']);
+			}));
+			print '<div class="warning" data-meeting-invited-already="'.$sent.'">'.$langs->trans('VereineMeetingChangeInvited', dol_print_date($meeting['invited_at'], 'day', 'tzuserrel'), $sent).'</div>';
+		} else {
+			print '<div class="info" data-meeting-change-correction="1">'.$langs->trans('VereineMeetingChangeCorrection').'</div>';
+		}
+		if ($records['resolutions'] > 0) {
+			print '<div class="opacitymedium small paddingbottom" data-meeting-day-fixed="1">'.$langs->trans('VereineMeetingChangeErrorResolutions').'</div>';
+		}
+		print '<form method="POST" action="'.$_SERVER['PHP_SELF'].'?id='.$meeting['id'].'#vereinemeetingchanges" name="vereinemeetingchange">';
+		print '<input type="hidden" name="token" value="'.newToken().'">';
+		print '<input type="hidden" name="action" value="reschedule">';
+		print '<table class="border centpercent">';
+		print '<tr><td class="titlefieldcreate fieldrequired"><label for="changetitle">'.$langs->trans('VereineMeetingTitle').'</label></td>';
+		print '<td><input type="text" id="changetitle" name="title" class="minwidth300" maxlength="255" value="'.dol_escape_htmltag($values['title']).'"></td></tr>';
+		print '<tr><td class="fieldrequired"><label for="changeday">'.$langs->trans('VereineMeetingWhen').'</label></td>';
+		print '<td><input type="date" id="changeday" name="day" value="'.dol_escape_htmltag($values['day']).'"'.($records['resolutions'] > 0 ? ' readonly' : '').'>';
+		print ' <input type="time" name="time" value="'.dol_escape_htmltag($values['time']).'"></td></tr>';
+		if (VereineMeetingRules::noticeOffered($meeting)) {
+			print '<tr><td></td><td><label><input type="checkbox" name="notify" value="1" checked> '.$langs->trans('VereineMeetingChangeNotify').'</label>';
+			print '<div class="opacitymedium small">'.$langs->trans('VereineMeetingChangeNotifyHelp').'</div></td></tr>';
+		}
+		print '</table>';
+		print '<div class="center"><input type="submit" class="button button-save" value="'.dol_escape_htmltag($langs->trans('VereineMeetingChangeSave')).'"></div>';
+		print '</form>';
+	}
+	if ($history) {
+		print '<div class="div-table-responsive-no-min paddingtop"><table class="noborder centpercent">';
+		print '<tr class="liste_titre"><td>'.$langs->trans('Date').'</td><td>'.$langs->trans('VereineMeetingChangeBy').'</td><td>'.$langs->trans('VereineMeetingChangeBefore').'</td>';
+		print '<td>'.$langs->trans('VereineMeetingChangeAfter').'</td><td>'.$langs->trans('VereineMeetingChangeNotice').'</td></tr>';
+		foreach ($history as $row) {
+			print '<tr class="oddeven" data-meeting-change="'.$row['id'].'" data-notified="'.$row['notified'].'" data-letters="'.$row['letters'].'">';
+			print '<td class="nowraponall">'.dol_print_date($row['date'], 'dayhour', 'tzuserrel').'</td><td>'.dol_escape_htmltag($row['user']).'</td>';
+			foreach (array('old', 'new') as $side) {
+				print '<td>'.dol_escape_htmltag($row[$side.'_title']).'<br><span class="opacitymedium">'.vereineFormatDay($row[$side.'_day']).' '.dol_escape_htmltag($row[$side.'_time']).'</span></td>';
+			}
+			print '<td>';
+			if ($row['notified'] + $row['failed'] + $row['letters'] > 0) {
+				print $langs->trans('VereineMeetingChangeTold', $row['notified'], $row['letters']);
+				print $row['failed'] > 0 ? ' <span class="error">'.$langs->trans('VereineMeetingChangeFailed', $row['failed']).'</span>' : '';
+				if ($row['letters'] > 0 && is_file(VereineMeetings::changeLettersPath($meeting['id'], $row['id']))) {
+					print '<br><a href="'.$_SERVER['PHP_SELF'].'?id='.$meeting['id'].'&amp;action=changeletters&amp;change='.$row['id'].'&amp;token='.newToken().'">';
+					print img_picto('', 'pdf').' '.$langs->trans('VereineMeetingChangeLetters').'</a>';
+				}
+			} else {
+				print '<span class="opacitymedium">'.$langs->trans('VereineMeetingChangeNoNotice').'</span>';
+			}
+			print '</td></tr>';
+		}
+		print '</table></div>';
+	}
 }
 
 /**
@@ -955,10 +1065,21 @@ if ($canWrite) {
 		print (new Form($db))->formconfirm($_SERVER['PHP_SELF'].'?id='.$meeting['id'], $langs->trans('VereineMeetingDelete'),
 			$langs->trans('VereineMeetingDeleteQuestion', $meeting['title']), 'confirm_delete', '', 0, 1);
 	}
-	$deleteRefused = VereineMeetingRules::deletable($meeting['status'], $meetings->records($meeting['id']));
+	$records = $meetings->records($meeting['id']);
+	$deleteRefused = VereineMeetingRules::deletable($meeting['status'], $records);
 	print '<div class="tabsAction" data-meeting-actions="'.$meeting['id'].'">';
 	if ($meeting['status'] === VereineMeetingRules::STATUS_PLANNED) {
 		print '<a class="butAction" href="#vereinemeetingedit">'.$langs->trans('VereineMeetingEdit').'</a>';
+	} elseif ($meeting['status'] !== VereineMeetingRules::STATUS_CANCELLED) {
+		// Title, day and time still change after the invitation; final minutes keep them as they say (#290).
+		$changeRefused = array_diff(VereineMeetingRules::changeRefused($meeting, array('title' => array('', '')), $records['minutes'] > 0, $records['resolutions']),
+			array('VereineMeetingChangeErrorNothing'));
+		if (!$changeRefused) {
+			print '<a class="butAction" href="#vereinemeetingchange" data-meeting-change-link="1">'.$langs->trans('VereineMeetingChangeAction').'</a>';
+		} else {
+			$why = implode(' ', array_map(array($langs, 'transnoentitiesnoconv'), $changeRefused));
+			print '<span class="butActionRefused classfortooltip" title="'.dol_escape_htmltag($why).'" data-meeting-change-link="0">'.$langs->trans('VereineMeetingChangeAction').'</span>';
+		}
 	}
 	if ($meeting['status'] === VereineMeetingRules::STATUS_INVITED) {
 		// Begun, the meeting is ended rather than marked held; not begun yet, it can still be called off (#271).
@@ -1034,6 +1155,7 @@ if ($meeting['status'] === VereineMeetingRules::STATUS_PLANNED) {
 		print load_fiche_titre($langs->trans('VereineMeetingEdit'), '', '', 0, 'vereinemeetingedit');
 		vereineMeetingForm($entered !== null ? $entered : $meeting, $meeting['id']);
 	}
+	vereineMeetingChanges($meetings, $meeting, null, $canWrite);
 } else {
 	print load_fiche_titre($langs->trans('VereineMeetingInvitations'), '', '', 0, 'vereinemeetinginvitations');
 	$invitations = $meetings->invitations($meeting['id']);
@@ -1301,6 +1423,7 @@ if ($meeting['status'] === VereineMeetingRules::STATUS_PLANNED) {
 		vereineMeetingNotes($meetings, $meeting, $canWrite);
 		vereineMeetingMinutes($minutes, $signatures, $meeting, $canWrite);
 	}
+	vereineMeetingChanges($meetings, $meeting, $changeEntered, $canWrite);
 }
 
 llxFooter();
