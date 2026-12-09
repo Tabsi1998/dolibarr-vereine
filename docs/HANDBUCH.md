@@ -95,9 +95,18 @@ Meldungen, Wahlen, Anträge, Unterschriften und Rückstände, das Dringendste zu
 - **Sitzungen**: aus einer Vorlage anlegen, einladen, Anwesenheit und Abstimmungen erfassen, das
   Protokoll schreiben und unterschreiben lassen. Beschlüsse landen im *Beschlussbuch*, Aufgaben
   daraus bei der zuständigen Person. Zwischen Sitzungen gibt es *Umlaufbeschlüsse*. Bis zur Einladung
-  lässt sich alles ändern (*Bearbeiten* oben auf der Sitzung); danach bleibt die Sitzung so, wie sie
-  verschickt wurde – für eine Änderung absagen und *Als neue Sitzung kopieren*. Eine geplante oder
-  abgesagte Sitzung, in der nichts festgehalten wurde, lässt sich *löschen*.
+  lässt sich alles ändern (*Bearbeiten* oben auf der Sitzung). Danach ändert *Name und Termin ändern*
+  noch Name, Datum und Uhrzeit, etwa wenn die Sitzung vorverlegt wird: Einladungstext, Tagesordnung,
+  Protokollentwurf und Kalendertermin zeigen die neuen Angaben, der Verlauf unten auf der Sitzung hält
+  fest, wer wann was von was auf was geändert hat. Ist die Einladung schon hinausgegangen, ist die
+  *Änderungsmitteilung* angehakt: Wer per E-Mail eingeladen wurde, bekommt die Einladung mit den neuen
+  Angaben, davor steht, was sich geändert hat; für Einladungen per Brief entsteht ein PDF zum Ausdrucken.
+  Rückt eine Generalversammlung so nah, dass die Einladungsfrist der Statuten nicht mehr reicht, warnt
+  das Modul. Nach Beginn der Sitzung berichtigt die Änderung nur noch die Angaben, ohne Mitteilung.
+  Steht ein Beschluss der Sitzung im Beschlussbuch, bleibt der Tag; ist das Protokoll freigegeben,
+  bleiben Name und Termin ganz. Für alles andere (Ort, Art, Tagesordnung) nach der Einladung: absagen
+  und *Als neue Sitzung kopieren*. Eine geplante oder abgesagte Sitzung, in der nichts festgehalten
+  wurde, lässt sich *löschen*.
 - **Abstimmen im Vorstand**: In einer Vorstandssitzung stimmt jede anwesende Person **selbst in Dolibarr**
   ab. Zuerst die Anwesenheit eintragen, dann unter *Sitzung > Abstimmen lassen* die **Abstimmung starten**.
   Bei jedem Vorstandsmitglied erscheint oben in Dolibarr ein Zähler „wartet auf dich“, und ein Hinweis

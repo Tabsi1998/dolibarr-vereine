@@ -7,6 +7,16 @@ Vorabversionen. Der Abschnitt einer Version ist der Text ihres GitHub-Releases.
 
 ## [Unreleased]
 
+### Neu
+
+- Sitzungen: *Name und Termin ändern* auch nach der Einladung. Einladungstext, Tagesordnung,
+  Protokollentwurf und der Termin im Dolibarr-Kalender folgen; der Verlauf auf der Sitzung zeigt, wer
+  wann was geändert hat (alt → neu), auch bei geplanten Sitzungen. Ist die Einladung verschickt, geht
+  auf Wunsch (vorausgewählt) eine Änderungsmitteilung per E-Mail hinaus, für Einladungen per Brief
+  entstehen Briefe zum Ausdrucken. Eine Warnung meldet, wenn die Einladungsfrist der Statuten für den
+  neuen Termin nicht mehr reicht. Mit freigegebenem Protokoll bleiben Name und Termin, mit Beschlüssen
+  im Beschlussbuch bleibt der Tag; abgesagte Sitzungen ändern sich nicht (#290).
+
 ### Geändert
 
 - Die Entwickler-Unterlagen (Aufbau, Konzept der geheimen Wahl, DoliStore-Texte) liegen nicht mehr im

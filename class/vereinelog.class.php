@@ -151,6 +151,7 @@ class VereineLog
 	const PORTAL = 'portal';
 	const PARTICIPATION = 'participation';
 	const PARTNER_IMAGE = 'partner_image';
+	const MEETING_CHANGED = 'meeting_changed';
 
 	/**
 	 * Append one entry.

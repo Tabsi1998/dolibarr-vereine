@@ -1825,7 +1825,7 @@ $prefixes = array(
 	'VereinePartnerPreview' => array('', 'Create', 'Attributes', 'Copy', 'Orphans'),
 	'VereinePartnerMatch_' => array(VereinePartnerRules::MATCH_EMAIL, VereinePartnerRules::MATCH_NAME_ZIP),
 	'VereineField_' => array('email', 'address', 'zip', 'town'),
-	'VereineLog_' => array('partner_created', 'partner_linked', 'partner_suggested', 'partner_attributes', 'partner_updated', 'partner_error', 'partner_unlinked', 'fee_invoice', 'fee_run', 'fee_error', 'fee_period', 'fee_direct_debit', 'exit_planned', 'exit_done', 'exit_cancelled', 'exit_error', 'consent_given', 'consent_withdrawn', 'application_received', 'function_start', 'function_end', 'function_reported', 'function_report_pdf', 'function_group_add', 'function_group_remove', 'statute_rules', 'authority_letter', 'authority_letter_filed', 'statute_text', 'statute_version', 'meeting_created', 'meeting_invited', 'meeting_status', 'meeting_attendance', 'meeting_vote', 'signature_rules', 'signature_started', 'signature_signed', 'signature_done', 'minutes_final', 'minutes_sent', 'resolution_added', 'resolution_saved', 'resolution_task', 'resolution_task_done', 'circular_started', 'circular_vote', 'circular_reminded', 'circular_decided', 'circular_cancelled', 'meeting_document', 'qes_setup', 'qes_signed', 'tax_profile_set', 'audit_saved', 'audit_checked', 'audit_report', 'account_saved', 'account_pdf', 'account_assigned', 'application_pdf', 'consent_form', 'consent_scan', 'application_decided', 'duty_saved', 'duty_removed', 'duty_planned', 'duty_handover', 'duty_done', 'event_template', 'event_created', 'event_task', 'event_task_done', 'event_status', 'event_report', 'shift_saved', 'shift_signup', 'shift_done', 'hook_target', 'hook_rotated', 'hook_retry', 'identity_invite', 'identity_linked', 'identity_revoked', 'volunteer_recorded', 'volunteer_removed', 'volunteer_payout', 'volunteer_paid', 'overpayment_assigned', 'donation_setup', 'donation_donor', 'donation_szr', 'donation_report', 'donation_protocol', 'setup_guide', 'application_field', 'archive', 'disclosure', 'erasure', 'erasure_hold', 'erasure_setup', 'arrear', 'channel', 'social_setup', 'social_linked', 'social_unlinked', 'honour', 'loan', 'loan_returned', 'loan_reminded', 'publication', 'meeting_response', 'motion', 'profile', 'ballot', 'ballot_vote', 'portal', 'participation', 'partner_image'),
+	'VereineLog_' => array('partner_created', 'partner_linked', 'partner_suggested', 'partner_attributes', 'partner_updated', 'partner_error', 'partner_unlinked', 'fee_invoice', 'fee_run', 'fee_error', 'fee_period', 'fee_direct_debit', 'exit_planned', 'exit_done', 'exit_cancelled', 'exit_error', 'consent_given', 'consent_withdrawn', 'application_received', 'function_start', 'function_end', 'function_reported', 'function_report_pdf', 'function_group_add', 'function_group_remove', 'statute_rules', 'authority_letter', 'authority_letter_filed', 'statute_text', 'statute_version', 'meeting_created', 'meeting_invited', 'meeting_status', 'meeting_attendance', 'meeting_vote', 'signature_rules', 'signature_started', 'signature_signed', 'signature_done', 'minutes_final', 'minutes_sent', 'resolution_added', 'resolution_saved', 'resolution_task', 'resolution_task_done', 'circular_started', 'circular_vote', 'circular_reminded', 'circular_decided', 'circular_cancelled', 'meeting_document', 'qes_setup', 'qes_signed', 'tax_profile_set', 'audit_saved', 'audit_checked', 'audit_report', 'account_saved', 'account_pdf', 'account_assigned', 'application_pdf', 'consent_form', 'consent_scan', 'application_decided', 'duty_saved', 'duty_removed', 'duty_planned', 'duty_handover', 'duty_done', 'event_template', 'event_created', 'event_task', 'event_task_done', 'event_status', 'event_report', 'shift_saved', 'shift_signup', 'shift_done', 'hook_target', 'hook_rotated', 'hook_retry', 'identity_invite', 'identity_linked', 'identity_revoked', 'volunteer_recorded', 'volunteer_removed', 'volunteer_payout', 'volunteer_paid', 'overpayment_assigned', 'donation_setup', 'donation_donor', 'donation_szr', 'donation_report', 'donation_protocol', 'setup_guide', 'application_field', 'archive', 'disclosure', 'erasure', 'erasure_hold', 'erasure_setup', 'arrear', 'channel', 'social_setup', 'social_linked', 'social_unlinked', 'honour', 'loan', 'loan_returned', 'loan_reminded', 'publication', 'meeting_response', 'motion', 'profile', 'ballot', 'ballot_vote', 'portal', 'participation', 'partner_image', 'meeting_changed'),
 	'VereineDutyState_' => array('overdue', 'due', 'ahead', 'done'),
 	'VereineEventState_' => array('overdue', 'due', 'ahead', 'done'),
 	'VereineEventPhase_' => VereineEventRules::PHASES,
@@ -3424,6 +3424,31 @@ same(array(array(), array(), array('VereineMeetingDeleteInvited'), array('Verein
 	VereineMeetingRules::deletable(VereineMeetingRules::STATUS_HELD, array('votes' => 2)),
 	VereineMeetingRules::deletable(VereineMeetingRules::STATUS_CANCELLED, array('minutes' => 1, 'attendance' => 3)),
 ), 'planned or called off and empty: it goes; invited: call it off first; held or with records: it stays, with the reasons in their order');
+
+// Title, day and time of a meeting change later too, with what changed, what stops it and whether the invited hear of it (#290).
+$changing = array('kind' => 'general', 'title' => 'Generalversammlung', 'day' => '2026-12-20', 'time' => '19:00', 'status' => 'invited', 'started_at' => 0);
+same(array(array(), array('title' => array('Generalversammlung', 'Generalversammlung 2026'), 'day' => array('2026-12-20', '2026-12-18'))),
+	array(VereineMeetingRules::changes($changing, array('title' => ' Generalversammlung ') + $changing),
+		VereineMeetingRules::changes($changing, array('title' => 'Generalversammlung 2026', 'day' => '2026-12-18') + $changing)),
+	'only title, day and time that differ count as a change, with old and new value');
+$dayChange = array('day' => array('2026-12-20', '2026-12-18'));
+same(array(array(), array('VereineMeetingChangeErrorNothing'), array('VereineMeetingChangeErrorCancelled'), array('VereineMeetingChangeErrorFinal'),
+	array('VereineMeetingChangeErrorResolutions'), array()), array(
+	VereineMeetingRules::changeRefused($changing, $dayChange, false, 0),
+	VereineMeetingRules::changeRefused($changing, array(), false, 0),
+	VereineMeetingRules::changeRefused(array('status' => 'cancelled') + $changing, $dayChange, false, 0),
+	VereineMeetingRules::changeRefused(array('status' => 'held') + $changing, array('title' => array('A', 'B')), true, 0),
+	VereineMeetingRules::changeRefused(array('status' => 'held') + $changing, $dayChange, false, 2),
+	VereineMeetingRules::changeRefused(array('status' => 'held') + $changing, array('title' => array('A', 'B')), false, 2),
+), 'a change goes unless called off, the minutes are final, or the register keeps the day; nothing to change is said so');
+same(array(true, false, false, false), array(VereineMeetingRules::noticeOffered($changing), VereineMeetingRules::noticeOffered(array('started_at' => 1767200000) + $changing),
+	VereineMeetingRules::noticeOffered(array('status' => 'planned') + $changing), VereineMeetingRules::noticeOffered(array('status' => 'held') + $changing)),
+	'those invited hear of a change while the meeting is invited and has not begun');
+same(array(false, true, false, false), array(VereineMeetingRules::changeLate($changing, '2026-12-06', $meetingRules),
+	VereineMeetingRules::changeLate(array('day' => '2026-12-15') + $changing, '2026-12-06', $meetingRules),
+	VereineMeetingRules::changeLate(array('kind' => 'board', 'day' => '2026-12-07') + $changing, '2026-12-06', $meetingRules),
+	VereineMeetingRules::changeLate($changing, '', $meetingRules)),
+	'moved earlier, an invitation to a general assembly can come too late under the statutes; a board meeting has no period');
 
 print 'Unit tests: OK ('.$assertions." assertions)\n";
 exit(0);
