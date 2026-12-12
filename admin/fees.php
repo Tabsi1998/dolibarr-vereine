@@ -240,7 +240,14 @@ foreach ($types as $type) {
 		print '<td class="nowraponall">'.$model['duration_value'].' '.$langs->trans($units[$model['duration_unit']]).'</td>';
 		print '<td>'.($model['start_month'] > 0 ? $langs->trans(VereineFeeModel::MONTHS[$model['start_month']]) : $langs->trans('VereineFeeStartsWithJoining')).'</td>';
 		print '<td data-fee-proration="'.$model['proration'].'">'.$langs->trans(VereineFeeModel::PRORATIONS[$model['proration']]).'</td>';
-		print '<td class="right nowraponall">'.($model['admission_fee'] > 0 ? price($model['admission_fee'], 0, $langs, 1, -1, -1, $conf->currency) : '').'</td>';
+		print '<td class="right nowraponall">'.($model['admission_fee'] > 0 ? price($model['admission_fee'], 0, $langs, 1, -1, -1, $conf->currency) : '');
+		// The one-off item of the year of joining (#292) stands with the admission fee: both come with the first fee only.
+		if ($model['oneoff_amount'] > 0) {
+			print '<div class="small" data-fee-oneoff="'.price2num($model['oneoff_amount'], 'MT').'">'.dol_escape_htmltag($model['oneoff_label'] !== '' ? $model['oneoff_label'] : $langs->transnoentities('VereineFeeOneoffDefault'))
+				.': '.price($model['oneoff_amount'], 0, $langs, 1, -1, -1, $conf->currency)
+				.($model['oneoff_prorated'] ? ' <span class="opacitymedium">('.$langs->trans('VereineFeeOneoffProratedShort').')</span>' : '').'</div>';
+		}
+		print '</td>';
 		print '<td>';
 		if ($type['product_id'] > 0 && isset($products[$type['product_id']])) {
 			$product = $products[$type['product_id']];
@@ -264,6 +271,9 @@ foreach ($types as $type) {
 		}
 		if ($fee['admission_fee'] > 0) {
 			print '<br>'.$langs->trans('VereineFeesPlusAdmission', price($fee['admission_fee'], 0, $langs, 1, -1, -1, $conf->currency));
+		}
+		if ($fee['oneoff_fee'] > 0) {
+			print '<br>'.$langs->trans('VereineFeesPlusOneoff', dol_escape_htmltag($fee['oneoff_label'] !== '' ? $fee['oneoff_label'] : $langs->transnoentities('VereineFeeOneoffDefault')), price($fee['oneoff_fee'], 0, $langs, 1, -1, -1, $conf->currency));
 		}
 		print '</td>';
 	}

@@ -40,6 +40,12 @@ class VereineFeeModel
 		'quarter' => 'VereineFeeProration_quarter', 'half_year' => 'VereineFeeProration_half_year');
 	/** One-off admission fee with the first fee. */
 	const FIELD_ADMISSION = 'vereine_admission_fee';
+	/** One-off item with the first fee, such as a club shirt (#292): its label on the invoice and the form. */
+	const FIELD_ONEOFF_LABEL = 'vereine_oneoff_label';
+	/** Amount of the one-off item. */
+	const FIELD_ONEOFF_AMOUNT = 'vereine_oneoff_amount';
+	/** Whether the one-off item follows the proration of the first fee; charged in full otherwise. */
+	const FIELD_ONEOFF_PRORATED = 'vereine_oneoff_prorated';
 	/** Product of the invoice line; Dolibarr's subscription product when empty. */
 	const FIELD_PRODUCT = 'vereine_fee_product';
 
@@ -81,14 +87,18 @@ class VereineFeeModel
 			array(self::FIELD_PRORATION, 'VereineFeeProration', 'select', array('options' => self::PRORATIONS), 'VereineFeeProrationHelp'),
 			array(self::FIELD_ADMISSION, 'VereineFeeAdmission', 'price', '', 'VereineFeeAdmissionHelp'),
 			array(self::FIELD_PRODUCT, 'VereineFeeProduct', 'link', array('options' => array('Product:product/class/product.class.php' => null)), 'VereineFeeProductHelp'),
+			array(self::FIELD_ONEOFF_LABEL, 'VereineFeeOneoffLabel', 'varchar', '', 'VereineFeeOneoffLabelHelp'),
+			array(self::FIELD_ONEOFF_AMOUNT, 'VereineFeeOneoffAmount', 'price', '', 'VereineFeeOneoffAmountHelp'),
+			array(self::FIELD_ONEOFF_PRORATED, 'VereineFeeOneoffProrated', 'boolean', '', 'VereineFeeOneoffProratedHelp'),
 		);
+		$sizes = array('price' => '24,8', 'varchar' => '255');
 		foreach ($fields as $position => $field) {
 			$result = $extrafields->addExtraField(
 				$field[0],
 				$field[1],
 				$field[2],
 				1100 + $position,
-				$field[2] === 'price' ? '24,8' : '',
+				isset($sizes[$field[2]]) ? $sizes[$field[2]] : '',
 				'adherent_type',
 				0,
 				0,
@@ -185,6 +195,9 @@ class VereineFeeModel
 					'proration' => $this->extraValue($obj, self::FIELD_PRORATION),
 					'prorated' => $this->extraValue($obj, self::FIELD_PRORATED_OLD),
 					'admission_fee' => $this->extraValue($obj, self::FIELD_ADMISSION),
+					'oneoff_label' => $this->extraValue($obj, self::FIELD_ONEOFF_LABEL),
+					'oneoff_amount' => $this->extraValue($obj, self::FIELD_ONEOFF_AMOUNT),
+					'oneoff_prorated' => $this->extraValue($obj, self::FIELD_ONEOFF_PRORATED),
 				)),
 			);
 		}

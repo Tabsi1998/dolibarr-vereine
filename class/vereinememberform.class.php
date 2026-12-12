@@ -55,6 +55,8 @@ class VereineMemberForm
 	const REQUIRED = 'VEREINE_APPLICATION_REQUIRED';
 	/** Bank account of the association shown in the footer. */
 	const ACCOUNT = 'VEREINE_APPLICATION_ACCOUNT';
+	/** Whether the form carries the SEPA mandate, 1 or empty; off unless switched on (#292). */
+	const SEPA = 'VEREINE_APPLICATION_SEPA';
 
 	/** Fields of the person, in the order of the form. */
 	const FIELDS = array('lastname', 'firstname', 'birth', 'gender', 'address', 'zip', 'town', 'country', 'phone', 'email');
@@ -93,7 +95,7 @@ class VereineMemberForm
 	 * of the member the association put on the form, each with its switch.
 	 *
 	 * @param string[] $known Codes of the additional fields of the member, to drop ones that are gone
-	 * @return array{intro:string,privacy:string,privacy_url:string,required:string[],extra:array<string,bool>,account:int}
+	 * @return array{intro:string,privacy:string,privacy_url:string,required:string[],extra:array<string,bool>,account:int,sepa:bool}
 	 */
 	public static function settings(array $known = array())
 	{
@@ -104,7 +106,20 @@ class VereineMemberForm
 			'required' => VereineApplicationFormRules::required(getDolGlobalString(self::REQUIRED, VereineApplicationFormRules::DEFAULT_REQUIRED)),
 			'extra' => VereineApplicationFormRules::extraFields(getDolGlobalString(self::EXTRA), $known),
 			'account' => getDolGlobalInt(self::ACCOUNT),
+			'sepa' => getDolGlobalInt(self::SEPA) === 1,
 		);
+	}
+
+	/**
+	 * Whether the form carries the SEPA mandate: switched on and Dolibarr's direct debit module enabled (#292).
+	 *
+	 * @param bool $switchedOn    Setting VEREINE_APPLICATION_SEPA
+	 * @param bool $directDebit   Dolibarr's direct debit module is enabled
+	 * @return bool
+	 */
+	public static function showsSepa($switchedOn, $directDebit)
+	{
+		return (bool) $switchedOn && (bool) $directDebit;
 	}
 
 	/**
@@ -508,8 +523,8 @@ class VereineMemberForm
 			}
 		}
 
-		// The SEPA mandate on paper, when the association collects by direct debit (#206).
-		if (VereineSepaStore::enabled()) {
+		// The SEPA mandate on paper, when the association collects by direct debit (#206) and wants it on the form (#292).
+		if (self::showsSepa($settings['sepa'], VereineSepaStore::enabled())) {
 			VereinePdf::heading($pdf, $outputlangs, $outputlangs->transnoentities('VereineApplicationSepaTitle'));
 			$creditor = getDolGlobalString('PRELEVEMENT_ICS');
 			$text($outputlangs->transnoentities('VereineApplicationSepaText', $organization['name'],
@@ -668,7 +683,7 @@ class VereineMemberForm
 	}
 
 	/**
-	 * The fee of a member type in plain words: amount per period, admission fee, first year.
+	 * The fee of a member type in plain words: amount per period, admission fee, one-off item, first year.
 	 *
 	 * @param array<string,mixed>|null $type        Member type with its fee model
 	 * @param Translate                $outputlangs Language
@@ -689,6 +704,12 @@ class VereineMemberForm
 			: $outputlangs->transnoentities('VereineApplicationFee', price($model['amount'], 0, $outputlangs, 1, -1, 2).' €', $period));
 		if (!empty($model['admission_fee'])) {
 			$lines[] = $outputlangs->transnoentities('VereineApplicationAdmission', price($model['admission_fee'], 0, $outputlangs, 1, -1, 2).' €');
+		}
+		// The one-off item of the year of joining, such as a club shirt (#292): named with its amount, apart from the fee.
+		if (!empty($model['oneoff_amount'])) {
+			$lines[] = $outputlangs->transnoentities($model['oneoff_prorated'] ? 'VereineApplicationOneoffProrated' : 'VereineApplicationOneoff',
+				$model['oneoff_label'] !== '' ? $model['oneoff_label'] : $outputlangs->transnoentities('VereineFeeOneoffDefault'),
+				price($model['oneoff_amount'], 0, $outputlangs, 1, -1, 2).' €');
 		}
 		if ($model['proration'] !== VereineFeeRules::PRORATION_NONE) {
 			$lines = array_merge($lines, $this->prorationLines($model, $outputlangs));

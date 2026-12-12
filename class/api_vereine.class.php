@@ -221,6 +221,8 @@ class Vereine extends DolibarrApi
 				'prorated' => $model['prorated'],
 				'proration' => $model['proration'],
 				'admission_fee' => $type['subscription'] ? $model['admission_fee'] : 0.0,
+				'oneoff' => ($type['subscription'] && $model['oneoff_amount'] > 0) ? array('label' => $model['oneoff_label'], 'amount' => $model['oneoff_amount'],
+					'prorated' => $model['oneoff_prorated']) : null,
 				'currency' => (string) $conf->currency,
 			);
 		}

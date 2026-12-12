@@ -91,6 +91,7 @@ if ($action === 'save') {
 				return in_array($value, array('optional', 'required'), true);
 			})), array_keys(VereineMemberForm::memberExtraFields($db)))),
 		VereineMemberForm::ACCOUNT => (string) GETPOSTINT('account'),
+		VereineMemberForm::SEPA => GETPOSTINT('sepa') === 1 ? '1' : '0',
 		VereinePdf::FILLABLE => implode(',', VereinePdf::fillableKinds(GETPOST('fillable', 'array'))),
 	);
 	$stored = true;
@@ -211,6 +212,15 @@ while ($resql && ($obj = $db->fetch_object($resql))) {
 	print dol_escape_htmltag(trim($obj->label.' '.$obj->iban_prefix)).'</option>';
 }
 print '</select></td></tr>';
+
+// The SEPA mandate on the form (#292): off by default, and only with Dolibarr's direct debit module.
+print '<tr class="oddeven"><td><label for="sepa">'.$langs->trans('VereineApplicationSepaSetting').'</label>';
+print '<div class="opacitymedium small">'.$langs->trans('VereineApplicationSepaSettingHelp').'</div></td>';
+print '<td><input type="checkbox" id="sepa" name="sepa" value="1"'.($settings['sepa'] ? ' checked' : '').'>';
+if ($settings['sepa'] && !VereineSepaStore::enabled()) {
+	print ' <span class="opacitymedium small" data-sepa-module-off="1">'.$langs->trans('VereineApplicationSepaModuleOff').'</span>';
+}
+print '</td></tr>';
 print '</table>';
 print '<div class="center paddingtop"><input type="submit" class="button button-save" value="'.dol_escape_htmltag($langs->trans('Save')).'"></div>';
 print '</form>';

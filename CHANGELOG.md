@@ -9,6 +9,12 @@ Vorabversionen. Der Abschnitt einer Version ist der Text ihres GitHub-Releases.
 
 ### Neu
 
+- Beiträge: *Einmaliger Zusatz* je Mitgliedsart – Bezeichnung und Betrag, etwa „Vereins-T-Shirt
+  (einmalig)“ 25,00 €. Er kommt nur mit dem ersten Beitrag, als eigene Rechnungszeile, und wird nie
+  in den Beitrag eingerechnet; ab dem Folgejahr bleibt nur der Beitrag. Ein anteiliger erster
+  Beitrag kürzt ihn nicht, außer *anteilig wie der Beitrag* ist angehakt. Mitgliedsantrag,
+  Beitragseinstellungen, Vorschau des Beitragslaufs und `GET /vereine/membershipfees` (`oneoff`)
+  nennen ihn (#292).
 - Sitzungen: *Name und Termin ändern* auch nach der Einladung. Einladungstext, Tagesordnung,
   Protokollentwurf und der Termin im Dolibarr-Kalender folgen; der Verlauf auf der Sitzung zeigt, wer
   wann was geändert hat (alt → neu), auch bei geplanten Sitzungen. Ist die Einladung verschickt, geht
@@ -19,6 +25,10 @@ Vorabversionen. Der Abschnitt einer Version ist der Text ihres GitHub-Releases.
 
 ### Geändert
 
+- Mitgliedsantrag: Der Block *SEPA-Lastschriftmandat* steht nur noch im Antrag, wenn er in
+  *Einrichtung → Mitgliedsantrag* eingeschaltet ist – **Standard aus**, auch bei aktivem
+  Lastschrift-Modul. Wer weiter per Lastschrift einzieht und das Mandat im Antrag will, schaltet ihn
+  dort wieder ein (#292).
 - Die Entwickler-Unterlagen (Aufbau, Konzept der geheimen Wahl, DoliStore-Texte) liegen nicht mehr im
   Paket; das Projektwissen führt der Herausgeber außerhalb des Repos (#281).
 - README und Handbuch nennen den Reiter am Geschäftspartner („Verein“) und die Einstellungsseite

@@ -185,6 +185,7 @@ class VereineFeeRun
 					$model['amount'] = VereineFeeDiscounts::apply($model['amount'], $discount);
 					if ($discount['kind'] === 'exempt') {
 						$model['admission_fee'] = 0.0;
+						$model['oneoff_amount'] = 0.0;
 					}
 				}
 				if ($family['mode'] === VereineFeeFamilies::MODE_PERCENT && $discount['kind'] !== 'exempt' && isset($families[$payerSocid])) {
@@ -507,7 +508,7 @@ class VereineFeeRun
 				$before = $fee['total'];
 				$fee['full_total'] = isset($fee['full_total']) ? $fee['full_total'] : $before;
 				$fee['amount'] = $share;
-				$fee['total'] = round($share + $fee['admission_fee'], 2);
+				$fee['total'] = round($share + $fee['admission_fee'] + $fee['oneoff_fee'], 2);
 				$rows[$index]['fee'] = $fee;
 				$rows[$index]['family'] = array('kind' => VereineFeeFamilies::MODE_CAP, 'value' => $cap, 'size' => count($group['members']),
 					'year_start' => $group['year_start'], 'charged' => $charged, 'before' => $before);
@@ -616,6 +617,16 @@ class VereineFeeRun
 					return $this->fail('admission line: '.$invoice->error);
 				}
 			}
+			// The one-off item of the year of joining (#292): a line of its own, never part of the fee.
+			if ($fee['oneoff_fee'] > 0) {
+				$oneoff = self::oneoffLabel($fee, $langs);
+				if ($named) {
+					$oneoff = $langs->transnoentities('VereineFeeRunLineFor', $row['name'], $oneoff);
+				}
+				if ($invoice->addline($oneoff, 0, 1, $vat, 0, 0, $productId, 0, '', '', 0, 0, 0, 'TTC', $fee['oneoff_fee'], 1) <= 0) {
+					return $this->fail('one-off line: '.$invoice->error);
+				}
+			}
 		}
 		if ($invoice->validate($user) <= 0) {
 			return $this->fail('validate invoice: '.$invoice->error.' '.implode(' | ', (array) $invoice->errors));
@@ -663,6 +674,18 @@ class VereineFeeRun
 		}
 		VereineLog::add($this->db, $user, VereineLog::FEE_PERIOD, (int) $member->id, (int) $member->fk_soc, $fee['start'].' - '.$fee['end'].' / '.$row['discount']['reason']);
 		return 1;
+	}
+
+	/**
+	 * Label of the one-off item of a first fee (#292); a general one when the member type names none.
+	 *
+	 * @param array<string,mixed> $fee   Fee, see VereineFeeRules::nextFee()
+	 * @param Translate           $langs Language
+	 * @return string
+	 */
+	public static function oneoffLabel(array $fee, $langs)
+	{
+		return isset($fee['oneoff_label']) && $fee['oneoff_label'] !== '' ? $fee['oneoff_label'] : $langs->transnoentities('VereineFeeOneoffDefault');
 	}
 
 	/**

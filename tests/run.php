@@ -569,7 +569,7 @@ same(array('cause', 'context', 'element', 'id', 'member_id', 'occurred_at'), $ev
 
 $calendarYear = array('amount' => 60, 'duration_value' => 1, 'duration_unit' => 'y', 'start_month' => 1, 'prorated' => true, 'admission_fee' => 20);
 $fee = VereineFeeRules::nextFee($calendarYear, '2026-03-15', '');
-same(array('start' => '2026-03-15', 'end' => '2026-12-31', 'amount' => 50.0, 'admission_fee' => 20.0, 'total' => 70.0, 'reason' => 'prorated', 'months' => 10, 'period_months' => 12,
+same(array('start' => '2026-03-15', 'end' => '2026-12-31', 'amount' => 50.0, 'admission_fee' => 20.0, 'oneoff_label' => '', 'oneoff_fee' => 0.0, 'total' => 70.0, 'reason' => 'prorated', 'months' => 10, 'period_months' => 12,
 	'proration' => 'month', 'parts' => 10, 'period_parts' => 12),
 	$fee, 'joining on 15 March in a calendar fee year pays March to December, 10 of 12 months, plus the admission fee');
 $fee = VereineFeeRules::nextFee($calendarYear, '2026-03-15', '2026-12-31');
@@ -602,7 +602,8 @@ same('2026-03-17', VereineFeeRules::nextFee(array('amount' => 5, 'duration_value
 $fee = VereineFeeRules::nextFee(array('amount' => '', 'duration_value' => 1, 'duration_unit' => 'y'), '2026-03-15', '');
 same(array(null, null), array($fee['amount'], $fee['total']), 'a member type without amount has no amount to charge');
 same(null, VereineFeeRules::nextFee($calendarYear, '', ''), 'no fee without a day to start from');
-same(array('amount' => null, 'duration_value' => 1, 'duration_unit' => 'y', 'start_month' => 0, 'proration' => 'none', 'prorated' => false, 'admission_fee' => 0.0),
+same(array('amount' => null, 'duration_value' => 1, 'duration_unit' => 'y', 'start_month' => 0, 'proration' => 'none', 'prorated' => false, 'admission_fee' => 0.0,
+	'oneoff_label' => '', 'oneoff_amount' => 0.0, 'oneoff_prorated' => false),
 	VereineFeeRules::normalize(array('duration_unit' => 'x', 'start_month' => 13, 'duration_value' => 0, 'admission_fee' => -5, 'proration' => 'weekly')), 'unknown values fall back to safe defaults');
 same('month', VereineFeeRules::normalize(array('prorated' => '1'))['proration'], 'the ticked checkbox of 0.3.4 means by month');
 same('half_year', VereineFeeRules::normalize(array('proration' => 'half_year', 'prorated' => '1'))['proration'], 'a chosen proration wins over the old checkbox');
@@ -628,6 +629,25 @@ same(array('month', 20.0, 2, 3), array($fee['proration'], $fee['amount'], $fee['
 $fee = VereineFeeRules::nextFee(array('amount' => 60, 'duration_value' => 1, 'duration_unit' => 'y', 'start_month' => 1, 'proration' => 'month'), '2026-01-20', '');
 same(array(60.0, 'first_part_full'), array($fee['amount'], $fee['reason']), 'by month: joining in January, the first month, pays in full');
 same('2024-02-29', VereineFeeRules::addDays('2024-02-28', 1), 'leap day');
+
+// A one-off item in the year of joining, such as a club shirt (#292): own line, in full unless set to follow the proration.
+$shirt = array('amount' => 75, 'duration_value' => 1, 'duration_unit' => 'y', 'start_month' => 1, 'proration' => 'half_year',
+	'oneoff_label' => "  Vereins-T-Shirt \n (einmalig) ", 'oneoff_amount' => '25');
+$fee = VereineFeeRules::nextFee($shirt, '2026-03-15', '');
+same(array(75.0, 'Vereins-T-Shirt (einmalig)', 25.0, 100.0), array($fee['amount'], $fee['oneoff_label'], $fee['oneoff_fee'], $fee['total']),
+	'first half of the year: full fee plus the shirt, its label on one line');
+$fee = VereineFeeRules::nextFee($shirt, '2026-09-01', '');
+same(array(37.5, 'prorated', 25.0, 62.5), array($fee['amount'], $fee['reason'], $fee['oneoff_fee'], $fee['total']),
+	'second half of the year: half the fee, the shirt still in full');
+$fee = VereineFeeRules::nextFee($shirt, '2026-09-01', '2026-12-31');
+same(array(75.0, '', 0.0, 75.0), array($fee['amount'], $fee['oneoff_label'], $fee['oneoff_fee'], $fee['total']), 'the year after: only the fee');
+$fee = VereineFeeRules::nextFee(array('oneoff_prorated' => '1') + $shirt, '2026-09-01', '');
+same(array(37.5, 12.5, 50.0), array($fee['amount'], $fee['oneoff_fee'], $fee['total']), 'set to follow the proration: the shirt is halved too');
+same(25.0, VereineFeeRules::nextFee(array('oneoff_prorated' => '1') + $shirt, '2026-03-15', '')['oneoff_fee'], 'following the proration, the first half pays the shirt in full');
+$fee = VereineFeeRules::nextFee(array('oneoff_amount' => -5) + $shirt, '2026-03-15', '');
+same(array(0.0, '', 75.0), array($fee['oneoff_fee'], $fee['oneoff_label'], $fee['total']), 'no amount, no one-off item and no label');
+$fee = VereineFeeRules::nextFee(array('amount' => 60, 'duration_value' => 1, 'duration_unit' => 'y', 'admission_fee' => 10, 'oneoff_label' => 'Shirt', 'oneoff_amount' => 25), '2026-04-10', '');
+same(array(60.0, 10.0, 25.0, 95.0), array($fee['amount'], $fee['admission_fee'], $fee['oneoff_fee'], $fee['total']), 'admission fee and one-off item add up, each on its own');
 
 // ---------------------------------------------------------- fee discounts
 
@@ -2623,6 +2643,12 @@ $july = array('start_month' => 7) + $halfYear;
 same('2027-06-30', VereineApplicationFormRules::prorationSteps($july, 2026)[1]['to'], 'a fee year from July ends in June of the next year');
 same(array(), VereineApplicationFormRules::prorationSteps(array('proration' => 'none') + $halfYear, 2026), 'nothing prorated, no steps');
 same(array(), VereineApplicationFormRules::prorationSteps(array('start_month' => 0) + $halfYear, 2026), 'a fee year from joining has no steps');
+same(array(75.0, 37.5), array_column(VereineApplicationFormRules::prorationSteps(array('oneoff_label' => 'Vereins-T-Shirt', 'oneoff_amount' => 25) + $halfYear, 2026), 'amount'),
+	'the one-off item of the year of joining stays out of the steps of the fee (#292)');
+
+// The SEPA mandate on the form (#292): off unless switched on, and never without Dolibarr's direct debit module.
+same(array(false, false, false, true), array(VereineMemberForm::showsSepa(false, false), VereineMemberForm::showsSepa(false, true),
+	VereineMemberForm::showsSepa(true, false), VereineMemberForm::showsSepa(true, true)), 'the SEPA block needs the switch and the direct debit module');
 
 // ------------------------------------------------------------- volunteer allowances (#7)
 
