@@ -1525,7 +1525,7 @@ def fees(stack: Stack) -> str:
     site = stack.notes["website"]
     key, today = site["key"], site["dates"]["today"]
     fields = stack.value("SELECT COUNT(*) FROM llx_extrafields WHERE elementtype = 'adherent_type' AND name LIKE 'vereine%'")
-    expect(fields == "4", f"{fields} fee fields on member types, expected 4")
+    expect(fields == "7", f"{fields} fee fields on member types, expected 7")
     fee_type = int(stack.value("SELECT rowid FROM llx_adherent_type WHERE libelle = 'Beitragspflichtig'"))
     free_type = int(stack.value("SELECT rowid FROM llx_adherent_type WHERE libelle = 'Ordentliches Mitglied'"))
     product = stack.value("SELECT rowid FROM llx_product WHERE ref = 'RT-BEITRAG'")
