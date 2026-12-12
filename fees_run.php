@@ -257,7 +257,11 @@ foreach ($rows as $row) {
 		if ($reason !== '') {
 			$notes[] = $reason;
 		}
-		if ($fee['admission_fee'] > 0) {
+		if ($fee['oneoff_fee'] > 0) {
+			$notes[] = '<span data-fee-oneoff="'.price2num($fee['oneoff_fee'], 'MT').'">'.$langs->trans('VereineFeesPlusOneoff',
+				dol_escape_htmltag(VereineFeeRun::oneoffLabel($fee, $langs)), price($fee['oneoff_fee'], 0, $langs, 1, -1, -1, $conf->currency)).'</span>';
+		}
+		if ($fee['admission_fee'] > 0 || $fee['oneoff_fee'] > 0) {
 			$notes[] = $langs->trans('VereineFeeRunFirstFee');
 		}
 	}

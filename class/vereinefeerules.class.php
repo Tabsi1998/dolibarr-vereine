@@ -21,8 +21,8 @@
  * \brief   The next fee period and its amount for a member, plain PHP.
  *
  * A fee model extends Dolibarr's member type (amount and duration) by the month the fee
- * year starts, whether a first fee is prorated and an admission fee. Dates are strings
- * YYYY-MM-DD.
+ * year starts, whether a first fee is prorated, an admission fee and a one-off item with its own
+ * label, such as a club shirt (#292). Dates are strings YYYY-MM-DD.
  */
 
 /**
@@ -56,8 +56,9 @@ class VereineFeeRules
 	 *
 	 * @param array<string,mixed> $model Keys amount (float|null), duration_value (int), duration_unit ('y', 'm', 'w', 'd'),
 	 *                                   start_month (0 = with joining, 1 to 12), proration ('none', 'month', 'quarter',
-	 *                                   'half_year'; prorated true of versions before 0.3.6 means 'month'), admission_fee (float)
-	 * @return array{amount:float|null,duration_value:int,duration_unit:string,start_month:int,proration:string,prorated:bool,admission_fee:float}
+	 *                                   'half_year'; prorated true of versions before 0.3.6 means 'month'), admission_fee (float),
+	 *                                   oneoff_label (string), oneoff_amount (float), oneoff_prorated (bool)
+	 * @return array{amount:float|null,duration_value:int,duration_unit:string,start_month:int,proration:string,prorated:bool,admission_fee:float,oneoff_label:string,oneoff_amount:float,oneoff_prorated:bool}
 	 */
 	public static function normalize(array $model)
 	{
@@ -75,6 +76,9 @@ class VereineFeeRules
 			'proration' => $proration,
 			'prorated' => $proration !== self::PRORATION_NONE,
 			'admission_fee' => isset($model['admission_fee']) ? max(0.0, round((float) $model['admission_fee'], 2)) : 0.0,
+			'oneoff_label' => isset($model['oneoff_label']) ? trim(preg_replace('/\s+/u', ' ', (string) $model['oneoff_label'])) : '',
+			'oneoff_amount' => isset($model['oneoff_amount']) ? max(0.0, round((float) $model['oneoff_amount'], 2)) : 0.0,
+			'oneoff_prorated' => !empty($model['oneoff_prorated']),
 		);
 	}
 
@@ -101,10 +105,13 @@ class VereineFeeRules
 	 * fee year that are left: months, quarters or half-years, the part of joining counted in
 	 * full. A period that does not divide into quarters or half-years is prorated by month.
 	 *
+	 * Admission fee and one-off item come with the first fee only and are never part of its amount.
+	 * The one-off item is charged in full unless it is set to follow the proration of the fee.
+	 *
 	 * @param array<string,mixed> $model     Fee model, see normalize()
 	 * @param string              $joinedOn  Day the member joined, for a first fee
 	 * @param string              $paidUntil End of the last subscription period, empty for a first fee
-	 * @return array{start:string,end:string,amount:float|null,admission_fee:float,total:float|null,reason:string,months:int,period_months:int,proration:string,parts:int,period_parts:int}|null
+	 * @return array{start:string,end:string,amount:float|null,admission_fee:float,oneoff_label:string,oneoff_fee:float,total:float|null,reason:string,months:int,period_months:int,proration:string,parts:int,period_parts:int}|null
 	 *         Null without a date to start from; proration is the kind actually used
 	 */
 	public static function nextFee(array $model, $joinedOn, $paidUntil)
@@ -152,12 +159,18 @@ class VereineFeeRules
 		}
 
 		$admission = $first ? $model['admission_fee'] : 0.0;
+		$oneoff = $first ? $model['oneoff_amount'] : 0.0;
+		if ($oneoff > 0 && $model['oneoff_prorated'] && $reason === self::REASON_PRORATED) {
+			$oneoff = round($oneoff * $parts / $periodParts, 2);
+		}
 		return array(
 			'start' => $start,
 			'end' => $end,
 			'amount' => $amount,
 			'admission_fee' => $admission,
-			'total' => $amount === null ? null : round($amount + $admission, 2),
+			'oneoff_label' => $oneoff > 0 ? $model['oneoff_label'] : '',
+			'oneoff_fee' => $oneoff,
+			'total' => $amount === null ? null : round($amount + $admission + $oneoff, 2),
 			'reason' => $reason,
 			'months' => $months,
 			'period_months' => (int) $periodMonths,

@@ -1525,7 +1525,7 @@ def fees(stack: Stack) -> str:
     site = stack.notes["website"]
     key, today = site["key"], site["dates"]["today"]
     fields = stack.value("SELECT COUNT(*) FROM llx_extrafields WHERE elementtype = 'adherent_type' AND name LIKE 'vereine%'")
-    expect(fields == "4", f"{fields} fee fields on member types, expected 4")
+    expect(fields == "7", f"{fields} fee fields on member types, expected 7")
     fee_type = int(stack.value("SELECT rowid FROM llx_adherent_type WHERE libelle = 'Beitragspflichtig'"))
     free_type = int(stack.value("SELECT rowid FROM llx_adherent_type WHERE libelle = 'Ordentliches Mitglied'"))
     product = stack.value("SELECT rowid FROM llx_product WHERE ref = 'RT-BEITRAG'")
@@ -1537,7 +1537,8 @@ def fees(stack: Stack) -> str:
     expect(edit is not None, f"the fee setup offers no edit link for member type {fee_type}: {links}")
     card = page_ok(browser.get(edit), "Dolibarr's member type card in edit mode")
     form = card.form(action_part=f"rowid={fee_type}")
-    for name in ("options_vereine_fee_start_month", "options_vereine_fee_proration", "options_vereine_admission_fee", "options_vereine_fee_product"):
+    for name in ("options_vereine_fee_start_month", "options_vereine_fee_proration", "options_vereine_admission_fee", "options_vereine_fee_product",
+                 "options_vereine_oneoff_label", "options_vereine_oneoff_amount", "options_vereine_oneoff_prorated"):
         expect(form.has(name), f"Dolibarr's member type card does not offer {name}")
     year, month, day = (int(part) for part in today.split("-"))
 
@@ -1546,7 +1547,8 @@ def fees(stack: Stack) -> str:
         page_ok(browser.submit(card.form(action_part=f"rowid={fee_type}"),
                                {"duration_value": "1", "duration_unit": "y", "options_vereine_fee_start_month": "1",
                                 "options_vereine_fee_proration": proration, "options_vereine_admission_fee": "20",
-                                "options_vereine_fee_product": product}), f"save the fee model by {proration}")
+                                "options_vereine_fee_product": product, "options_vereine_oneoff_label": "Vereins-T-Shirt (einmalig)",
+                                "options_vereine_oneoff_amount": "25"}), f"save the fee model by {proration}")
         stored = stack.sql(f"SELECT vereine_fee_start_month, vereine_fee_proration, vereine_admission_fee, vereine_fee_product "
                            f"FROM llx_adherent_type_extrafields WHERE fk_object = {fee_type}")
         expect(stored and stored[0][0] == "1" and stored[0][1] == proration and float(stored[0][2]) == 20 and stored[0][3] == product,
@@ -1554,7 +1556,10 @@ def fees(stack: Stack) -> str:
         page = page_ok(browser.get("/custom/vereine/admin/fees.php"), f"fee setup by {proration}")
         found = re.search(rf'<tr class="oddeven" data-fee-type="{fee_type}">(.*?)</tr>', page.text, re.S)
         expect(found is not None, f"the fee setup shows no row for member type {fee_type}")
-        values = dict(re.findall(r'data-fee-(example|start|end|amount|admission|proration)="([^"]*)"', found.group(1)))
+        values = dict(re.findall(r'data-fee-(example|start|end|amount|admission|proration|oneoff)="([^"]*)"', found.group(1)))
+        # The one-off item of the year of joining (#292): with the admission fee, in full, by its own label.
+        expect(float(values.get("oneoff") or -1) == 25 and "Vereins-T-Shirt (einmalig)" in html.unescape(found.group(1)),
+               f"the fee setup does not show the one-off item: {values}")
         expect(values.get("proration") == proration, f"the fee setup shows proration {values.get('proration')!r}, expected {proration}")
         return values, found.group(1)
 
@@ -1585,13 +1590,17 @@ def fees(stack: Stack) -> str:
     expect({k: paying.get(k) for k in ("amount", "duration", "year_starts_month", "prorated", "proration", "admission_fee", "subscription_required", "currency")}
            == {"amount": 50, "duration": {"value": 1, "unit": "y"}, "year_starts_month": 1, "prorated": True, "proration": "month", "admission_fee": 20,
                "subscription_required": True, "currency": "EUR"}, f"fee of the paying member type: {paying}")
-    expect(free.get("subscription_required") is False and free.get("amount") is None and free.get("admission_fee") == 0,
+    expect(paying.get("oneoff") == {"label": "Vereins-T-Shirt (einmalig)", "amount": 25, "prorated": False},
+           f"one-off item of the paying member type: {paying.get('oneoff')}")
+    expect(free.get("subscription_required") is False and free.get("amount") is None and free.get("admission_fee") == 0 and free.get("oneoff") is None,
            f"member type without fee: {free}")
     for who, name in ((stack.reader_key, "a user without the website right"), (stack.nobody_key, "a user without rights")):
         status, _ = stack.api("vereine/membershipfees", who)
         expect(status == 403, f"{name} got HTTP {status} for the membership fees, expected 403")
+    # The fee run proves the one-off item on its own; the scenarios after it count without it.
+    stack.sql(f"UPDATE llx_adherent_type_extrafields SET vereine_oneoff_amount = NULL WHERE fk_object = {fee_type}")
     return (f"fee model saved on Dolibarr's member type card; joining today by half-year {half_amount} €, by month {reason} {amount} € "
-            "until 31 December plus 20 € admission, "
+            "until 31 December plus 20 € admission and a 25 € one-off item, "
             "fee product with tax profile shown; API for the website; non-administrators and users without right refused")
 
 
@@ -1604,6 +1613,11 @@ def feerun(stack: Stack) -> str:
     year, month, day = (int(part) for part in today.split("-"))
     fee = 50.0 if (month, day) == (1, 1) else round(50 * (13 - month) / 12, 2)
     fiona_key, nina_key = f"{fiona}:{today}", f"{nina}:{today}"
+    # A one-off item of the year of joining (#292): on Fiona's first invoice in full, a line of its own; not for Nina.
+    fee_type = stack.value("SELECT rowid FROM llx_adherent_type WHERE libelle = 'Beitragspflichtig'")
+    stack.sql(f"UPDATE llx_adherent_type_extrafields SET vereine_oneoff_label = 'Vereins-T-Shirt (einmalig)', vereine_oneoff_amount = 25, "
+              f"vereine_oneoff_prorated = 0 WHERE fk_object = {fee_type}")
+    first = round(fee + 20 + 25, 2)
 
     def fee_invoices() -> list[list[str]]:
         return stack.sql("SELECT f.rowid, f.total_ttc, f.fk_statut, s.fk_adherent, DATE(s.dateadh), DATE(s.datef) "
@@ -1619,8 +1633,9 @@ def feerun(stack: Stack) -> str:
             re.findall(r'data-fee-row="([^"]+)" data-status="([a-z_]+)" data-total="([^"]*)"', preview.text)}
     expect({row.split(":")[0] for row in rows} == {str(fiona), str(nina)},
            f"only Fiona (first fee) and Nina (period ended yesterday) are due today, preview lists {sorted(rows)}")
-    expect(rows.get(fiona_key, ("", ""))[0] == "ready" and float(rows[fiona_key][1]) == round(fee + 20, 2),
-           f"Fiona's first fee: {rows.get(fiona_key)}, expected ready {fee} plus 20 admission")
+    expect(rows.get(fiona_key, ("", ""))[0] == "ready" and float(rows[fiona_key][1]) == first,
+           f"Fiona's first fee: {rows.get(fiona_key)}, expected ready {fee} plus 20 admission plus 25 one-off item")
+    expect('data-fee-oneoff="25"' in preview.text, "the fee run preview does not name the one-off item")
     expect(rows.get(nina_key, ("", ""))[0] == "no_partner" and float(rows[nina_key][1]) == fee,
            f"Nina's fee without third party: {rows.get(nina_key)}, expected no_partner {fee}")
     expect(fee_invoices() == [], "fee invoices exist before the run, the test proves nothing")
@@ -1641,13 +1656,16 @@ def feerun(stack: Stack) -> str:
     by_member = {int(row[3]): row for row in created}
     expect(len(created) == 2 and all(row[2] == "1" and row[4] == today and row[5] == f"{year}-12-31" for row in created),
            f"two validated invoices linked to periods from today to 31 December: {created}")
-    expect(float(by_member[fiona][1]) == round(fee + 20, 2) and float(by_member[nina][1]) == fee,
+    expect(float(by_member[fiona][1]) == first and float(by_member[nina][1]) == fee,
            f"invoice totals: Fiona {by_member[fiona][1]}, Nina {by_member[nina][1]}")
     ids = ", ".join(row[0] for row in created)
     profiled = stack.value(f"SELECT COUNT(*) FROM llx_facturedet as d INNER JOIN llx_facturedet_extrafields as e ON e.fk_object = d.rowid "
                            f"INNER JOIN llx_vereine_taxprofile as p ON p.rowid = e.vereine_taxprofile "
                            f"WHERE d.fk_facture IN ({ids}) AND p.code = 'MITGLIEDSBEITRAG'")
-    expect(profiled == "3", f"{profiled} invoice lines carry the tax profile of the fee product, expected 3 (fee and admission for Fiona, fee for Nina)")
+    expect(profiled == "4", f"{profiled} invoice lines carry the tax profile of the fee product, expected 4 (fee, admission and one-off item for Fiona, fee for Nina)")
+    shirts = stack.sql(f"SELECT fk_facture, total_ttc FROM llx_facturedet WHERE fk_facture IN ({ids}) AND description LIKE 'Vereins-T-Shirt (einmalig)%'")
+    expect([[row[0], float(row[1])] for row in shirts] == [[by_member[fiona][0], 25.0]],
+           f"the one-off item is not one line of 25 on Fiona's invoice only: {shirts}")
     expect(stack.value(f"SELECT fk_soc FROM llx_adherent WHERE rowid = {nina}") not in (None, "", "NULL", "0"),
            "Nina got no third party although it was asked for")
     logged = dict(stack.sql("SELECT action, COUNT(*) FROM llx_vereine_log WHERE action LIKE 'fee%' GROUP BY action"))
@@ -1674,8 +1692,9 @@ def feerun(stack: Stack) -> str:
     status, summary = stack.api(f"vereine/members/{fiona}/summary", key)
     expect(status == 200 and summary["paid_until"] == f"{year}-12-31" and summary["fee"]["status"] == "paid" and summary["open_invoices"] == [],
            f"Fiona after paying the fee invoice: paid until {summary.get('paid_until')}, fee {summary.get('fee')}")
-    return (f"preview: Fiona {fee} + 20 admission ready, Nina {fee} without third party; reader refused; run created both with "
-            "linked periods to 31 December, fee product tax profile on 3 lines, third party for Nina, log; second run created nothing; "
+    stack.sql(f"UPDATE llx_adherent_type_extrafields SET vereine_oneoff_amount = NULL WHERE fk_object = {fee_type}")
+    return (f"preview: Fiona {fee} + 20 admission + 25 one-off item ready, Nina {fee} without third party; reader refused; run created both with "
+            "linked periods to 31 December, fee product tax profile on 4 lines, one-off item a line of its own, third party for Nina, log; second run created nothing; "
             "website API marks the fee invoice, shows invoiced until it is paid and paid until 31 December afterwards")
 
 
@@ -4944,8 +4963,16 @@ def application(stack: Stack) -> str:
     # Discounts of the fee model belong on the form, and the mandate when Dolibarr collects by direct debit (#206).
     discounts = stack.value("SELECT COUNT(*) FROM llx_vereine_fee_discount WHERE active = 1")
     expect(int(discounts) == 0 or "rm" in blank.lower(), f"{discounts} discounts are set up but none is named on the form")
+    # The mandate stays off the form until the association switches it on (#292), then it is there with direct debit (#206).
+    expect(stack.const("VEREINE_APPLICATION_SEPA") in ("", "0", None) and "Kontoinhaber" not in blank,
+           "the SEPA mandate is on the form although it is switched off")
+    page_ok(browser.submit(page_ok(browser.get(setup), "application setup").form(name="vereineapplicationsetup"), {"sepa": "1"}),
+            "switch the SEPA mandate on for the form")
+    expect(stack.const("VEREINE_APPLICATION_SEPA") == "1", "the switch for the SEPA mandate was not stored")
+    page_ok(browser.submit(page_ok(browser.get(base), "the applications").form(name=f"vereineapplication{type_id}")), "build the blank application with the mandate")
+    blank = pdf_text(stack, "vereine/application")
     if stack.const("MAIN_MODULE_PRELEVEMENT") == "1":
-        expect("SEPA" in blank and "IBAN" in blank, "the mandate is missing on the form although Dolibarr collects by direct debit")
+        expect("SEPA" in blank and "Kontoinhaber" in blank, "the mandate is missing on the form although it is switched on and Dolibarr collects by direct debit")
 
     # Dolibarr's member card offers the template and fills it in.
     card = page_ok(browser.get(f"/adherents/card.php?id={member}"), "member card")

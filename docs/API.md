@@ -287,6 +287,7 @@ einer Website. Braucht das Website-Recht.
     "prorated": true,
     "proration": "month",
     "admission_fee": 20,
+    "oneoff": { "label": "Vereins-T-Shirt (einmalig)", "amount": 25, "prorated": false },
     "currency": "EUR"
   }
 ]
@@ -303,6 +304,7 @@ einer Website. Braucht das Website-Recht.
 | `proration` | Wie ein Eintritt während des Beitragsjahres zahlt: `none` den vollen Betrag; `month`, `quarter` oder `half_year` die restlichen Monate, Quartale oder Halbjahre des Beitragsjahres, das des Eintritts voll gezählt. `half_year`: Eintritt im ersten Halbjahr zahlt voll, im zweiten die Hälfte |
 | `prorated` | `true`, außer `proration` ist `none`; aus Version 0.3.4 behalten |
 | `admission_fee` | Einmal, mit dem ersten Beitrag; `0`, wenn es keine gibt |
+| `oneoff` | Einmaliger Zusatz im Eintrittsjahr, etwa ein Vereins-T-Shirt: `label`, `amount` und `prorated` (`false`: immer voll, `true`: anteilig wie der erste Beitrag). Steht als eigene Zeile auf der ersten Rechnung, nie im Beitrag. `null`, wenn es keinen gibt |
 
 Beispiel: `amount` 60, Jahr ab Jänner, anteilig, Eintritt am 15. März – der erste
 Beitrag deckt März bis Dezember, 10 von 12 Monaten, also 50 plus Aufnahmegebühr.
