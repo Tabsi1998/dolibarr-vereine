@@ -7,6 +7,12 @@ Vorabversionen. Der Abschnitt einer Version ist der Text ihres GitHub-Releases.
 
 ## [Unreleased]
 
+## [1.10.0] - 2026-12-13
+
+Mitgliedsantrag ohne SEPA-Block als Standard, einmaliger Zusatz (z. B. T-Shirt) im ersten Beitrag und Sitzungen mit nachträglich änderbarem Termin.
+
+Nach dem Update das Modul einmal aus- und wieder einschalten, falls nötig. Der SEPA-Block im Mitgliedsantrag ist jetzt standardmäßig aus; einschalten unter *Einrichtung → Mitgliedsantrag* (Vereine-Einstellungen).
+
 ### Neu
 
 - Beiträge: *Einmaliger Zusatz* je Mitgliedsart – Bezeichnung und Betrag, etwa „Vereins-T-Shirt
@@ -2366,7 +2372,8 @@ Erste Vorabversion: das Fundament, auf dem jede spätere Version aufbaut.
 - Release-Werkzeuge: Pakete werden lokal gebaut und veröffentlicht und von GitHub
   gegen den getaggten Commit erneut geprüft.
 
-[Unreleased]: https://github.com/Tabsi1998/dolibarr-vereine/compare/v1.9.0...HEAD
+[Unreleased]: https://github.com/Tabsi1998/dolibarr-vereine/compare/v1.10.0...HEAD
+[1.10.0]: https://github.com/Tabsi1998/dolibarr-vereine/releases/tag/v1.10.0
 [1.9.0]: https://github.com/Tabsi1998/dolibarr-vereine/releases/tag/v1.9.0
 [1.8.0]: https://github.com/Tabsi1998/dolibarr-vereine/releases/tag/v1.8.0
 [1.7.0]: https://github.com/Tabsi1998/dolibarr-vereine/releases/tag/v1.7.0
