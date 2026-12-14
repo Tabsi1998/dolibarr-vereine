@@ -7,6 +7,12 @@ Vorabversionen. Der Abschnitt einer Version ist der Text ihres GitHub-Releases.
 
 ## [Unreleased]
 
+## [1.10.1] - 2026-12-14
+
+Der einmalige Zusatz (z. B. das Vereins-T-Shirt) bekommt ein eigenes Produkt mit eigener Steuer.
+
+Nach dem Update das Modul einmal aus- und wieder einschalten. Danach bei der Mitgliedsart unter *Einmaliger Zusatz: Leistung* das T-Shirt-Produkt wählen und als Beitragsleistung eine Dienstleistung „Mitgliedsbeitrag“.
+
 ### Neu
 
 - Beiträge: *Einmaliger Zusatz: Leistung* je Mitgliedsart. Der Zusatz, etwa ein T-Shirt, bekommt ein
@@ -2380,7 +2386,8 @@ Erste Vorabversion: das Fundament, auf dem jede spätere Version aufbaut.
 - Release-Werkzeuge: Pakete werden lokal gebaut und veröffentlicht und von GitHub
   gegen den getaggten Commit erneut geprüft.
 
-[Unreleased]: https://github.com/Tabsi1998/dolibarr-vereine/compare/v1.10.0...HEAD
+[Unreleased]: https://github.com/Tabsi1998/dolibarr-vereine/compare/v1.10.1...HEAD
+[1.10.1]: https://github.com/Tabsi1998/dolibarr-vereine/releases/tag/v1.10.1
 [1.10.0]: https://github.com/Tabsi1998/dolibarr-vereine/releases/tag/v1.10.0
 [1.9.0]: https://github.com/Tabsi1998/dolibarr-vereine/releases/tag/v1.9.0
 [1.8.0]: https://github.com/Tabsi1998/dolibarr-vereine/releases/tag/v1.8.0
