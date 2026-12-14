@@ -136,6 +136,8 @@ if ($action === 'run') {
 
 $rows = $feeRun->preview($dueUntil, $typeId);
 $feeModel = new VereineFeeModel($db);
+// Products of the one-off items, named in the preview (#295).
+$oneoffProducts = $feeModel->products(array_column($rows, 'oneoff_product_id'));
 $typeOptions = array(0 => $langs->trans('VereineFeeRunAllTypes'));
 foreach ($feeModel->memberTypes() as $type) {
 	if ($type['subscription']) {
@@ -258,8 +260,10 @@ foreach ($rows as $row) {
 			$notes[] = $reason;
 		}
 		if ($fee['oneoff_fee'] > 0) {
-			$notes[] = '<span data-fee-oneoff="'.price2num($fee['oneoff_fee'], 'MT').'">'.$langs->trans('VereineFeesPlusOneoff',
-				dol_escape_htmltag(VereineFeeRun::oneoffLabel($fee, $langs)), price($fee['oneoff_fee'], 0, $langs, 1, -1, -1, $conf->currency)).'</span>';
+			$oneoffProduct = isset($oneoffProducts[$row['oneoff_product_id']]) ? $oneoffProducts[$row['oneoff_product_id']] : null;
+			$notes[] = '<span data-fee-oneoff="'.price2num($fee['oneoff_fee'], 'MT').'" data-fee-oneoff-product="'.((int) $row['oneoff_product_id']).'">'.$langs->trans('VereineFeesPlusOneoff',
+				dol_escape_htmltag(VereineFeeRun::oneoffLabel($fee, $langs)), price($fee['oneoff_fee'], 0, $langs, 1, -1, -1, $conf->currency))
+				.($oneoffProduct !== null ? ' <span class="opacitymedium">('.$langs->trans('VereineFeeRunOneoffProduct', dol_escape_htmltag($oneoffProduct['ref'].' - '.$oneoffProduct['label'])).')</span>' : '').'</span>';
 		}
 		if ($fee['admission_fee'] > 0 || $fee['oneoff_fee'] > 0) {
 			$notes[] = $langs->trans('VereineFeeRunFirstFee');

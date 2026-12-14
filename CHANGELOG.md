@@ -7,6 +7,14 @@ Vorabversionen. Der Abschnitt einer Version ist der Text ihres GitHub-Releases.
 
 ## [Unreleased]
 
+### Neu
+
+- Beiträge: *Einmaliger Zusatz: Leistung* je Mitgliedsart. Der Zusatz, etwa ein T-Shirt, bekommt ein
+  eigenes Produkt. Seine Rechnungszeile trägt dessen Steuerprofil und Umsatzsteuer statt die der
+  Beitragsleistung. Leer gilt wie bisher die Beitragsleistung. Beitragseinstellungen, Vorschau des
+  Beitragslaufs und `GET /vereine/membershipfees` (`oneoff.product`) nennen es. Ist die
+  Beitragsleistung ein physisches Produkt, weisen die Beitragseinstellungen darauf hin (#295).
+
 ## [1.10.0] - 2026-12-13
 
 Mitgliedsantrag ohne SEPA-Block als Standard, einmaliger Zusatz (z. B. T-Shirt) im ersten Beitrag und Sitzungen mit nachträglich änderbarem Termin.

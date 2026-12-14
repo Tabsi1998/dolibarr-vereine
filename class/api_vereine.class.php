@@ -205,9 +205,12 @@ class Vereine extends DolibarrApi
 		if ($feeModel->error !== '') {
 			throw new RestException(500, 'The member types could not be read');
 		}
+		// Products of the one-off items (#295), by reference and label.
+		$products = $feeModel->products(array_column($types, 'oneoff_product_id'));
 		$result = array();
 		foreach ($types as $type) {
 			$model = $type['model'];
+			$oneoffProduct = isset($products[$type['oneoff_product_id']]) ? $products[$type['oneoff_product_id']] : null;
 			$result[] = array(
 				'id' => $type['id'],
 				'label' => $type['label'],
@@ -222,7 +225,8 @@ class Vereine extends DolibarrApi
 				'proration' => $model['proration'],
 				'admission_fee' => $type['subscription'] ? $model['admission_fee'] : 0.0,
 				'oneoff' => ($type['subscription'] && $model['oneoff_amount'] > 0) ? array('label' => $model['oneoff_label'], 'amount' => $model['oneoff_amount'],
-					'prorated' => $model['oneoff_prorated']) : null,
+					'prorated' => $model['oneoff_prorated'],
+					'product' => $oneoffProduct === null ? null : array('ref' => $oneoffProduct['ref'], 'label' => $oneoffProduct['label'], 'own' => $type['oneoff_product_own'])) : null,
 				'currency' => (string) $conf->currency,
 			);
 		}

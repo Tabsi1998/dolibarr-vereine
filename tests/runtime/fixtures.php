@@ -1434,7 +1434,7 @@ if ($stage === 'reset') {
 		$extrafields->delete('vereine_taxprofile', $elementtype);
 	}
 	foreach (array('vereine_fee_start_month', 'vereine_fee_proration', 'vereine_fee_prorated', 'vereine_admission_fee', 'vereine_fee_product',
-		'vereine_oneoff_label', 'vereine_oneoff_amount', 'vereine_oneoff_prorated') as $name) {
+		'vereine_oneoff_label', 'vereine_oneoff_amount', 'vereine_oneoff_prorated', 'vereine_oneoff_product') as $name) {
 		$extrafields = new ExtraFields($db);
 		$extrafields->delete($name, 'adherent_type');
 	}

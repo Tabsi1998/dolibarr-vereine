@@ -5714,7 +5714,8 @@
             "required": [
               "label",
               "amount",
-              "prorated"
+              "prorated",
+              "product"
             ],
             "description": "Einmaliger Zusatz im Eintrittsjahr, etwa ein Vereins-T-Shirt: eigene Zeile auf der ersten Rechnung, nie im Beitrag. null, wenn es keinen gibt",
             "properties": {
@@ -5728,6 +5729,29 @@
               "prorated": {
                 "type": "boolean",
                 "description": "false: immer voll; true: anteilig wie der erste Beitrag"
+              },
+              "product": {
+                "type": "object",
+                "nullable": true,
+                "additionalProperties": false,
+                "required": [
+                  "ref",
+                  "label",
+                  "own"
+                ],
+                "description": "Produkt der Rechnungszeile des Zusatzes mit eigenem Steuerprofil. null ohne Produkt",
+                "properties": {
+                  "ref": {
+                    "type": "string"
+                  },
+                  "label": {
+                    "type": "string"
+                  },
+                  "own": {
+                    "type": "boolean",
+                    "description": "false: die Mitgliedsart nennt keines, es gilt die Beitragsleistung"
+                  }
+                }
               }
             }
           },

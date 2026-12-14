@@ -48,6 +48,8 @@ class VereineFeeModel
 	const FIELD_ONEOFF_PRORATED = 'vereine_oneoff_prorated';
 	/** Product of the invoice line; Dolibarr's subscription product when empty. */
 	const FIELD_PRODUCT = 'vereine_fee_product';
+	/** Product of the line of the one-off item, with its own tax profile (#295); the fee product when empty. */
+	const FIELD_ONEOFF_PRODUCT = 'vereine_oneoff_product';
 
 	/** Core language keys of the months, for the list of start months. */
 	const MONTHS = array(1 => 'January', 2 => 'February', 3 => 'March', 4 => 'April', 5 => 'May', 6 => 'June',
@@ -90,6 +92,7 @@ class VereineFeeModel
 			array(self::FIELD_ONEOFF_LABEL, 'VereineFeeOneoffLabel', 'varchar', '', 'VereineFeeOneoffLabelHelp'),
 			array(self::FIELD_ONEOFF_AMOUNT, 'VereineFeeOneoffAmount', 'price', '', 'VereineFeeOneoffAmountHelp'),
 			array(self::FIELD_ONEOFF_PRORATED, 'VereineFeeOneoffProrated', 'boolean', '', 'VereineFeeOneoffProratedHelp'),
+			array(self::FIELD_ONEOFF_PRODUCT, 'VereineFeeOneoffProduct', 'link', array('options' => array('Product:product/class/product.class.php' => null)), 'VereineFeeOneoffProductHelp'),
 		);
 		$sizes = array('price' => '24,8', 'varchar' => '255');
 		foreach ($fields as $position => $field) {
@@ -177,6 +180,9 @@ class VereineFeeModel
 			$duration = (string) $obj->type_duration;
 			$field = self::FIELD_PRODUCT;
 			$ownProduct = isset($obj->$field) ? (int) $obj->$field : 0;
+			$productId = $ownProduct > 0 ? $ownProduct : $defaultProduct;
+			$field = self::FIELD_ONEOFF_PRODUCT;
+			$oneoffProduct = isset($obj->$field) ? (int) $obj->$field : 0;
 			$types[(int) $obj->type_id] = array(
 				'id' => (int) $obj->type_id,
 				'label' => (string) $obj->type_label,
@@ -185,8 +191,10 @@ class VereineFeeModel
 				'amount_editable' => (int) $obj->type_caneditamount === 1,
 				'morphy' => (string) $obj->type_morphy,
 				'note' => (string) $obj->type_note,
-				'product_id' => $ownProduct > 0 ? $ownProduct : $defaultProduct,
+				'product_id' => $productId,
 				'product_own' => $ownProduct > 0,
+				'oneoff_product_id' => VereineFeeRules::oneoffProduct($oneoffProduct, $productId),
+				'oneoff_product_own' => $oneoffProduct > 0,
 				'model' => VereineFeeRules::normalize(array(
 					'amount' => $obj->type_amount,
 					'duration_value' => (int) substr($duration, 0, -1),
@@ -209,7 +217,7 @@ class VereineFeeModel
 	 * Label and tax profile of the products used for fees.
 	 *
 	 * @param int[] $productIds Product ids
-	 * @return array<int,array{ref:string,label:string,taxprofile:string}>
+	 * @return array<int,array{ref:string,label:string,taxprofile:string,service:bool}>
 	 */
 	public function products(array $productIds)
 	{
@@ -217,7 +225,7 @@ class VereineFeeModel
 		if (!$ids) {
 			return array();
 		}
-		$sql = "SELECT p.rowid, p.ref, p.label, tp.label as taxprofile";
+		$sql = "SELECT p.rowid, p.ref, p.label, p.fk_product_type, tp.label as taxprofile";
 		$sql .= " FROM ".MAIN_DB_PREFIX."product as p";
 		$sql .= " LEFT JOIN ".MAIN_DB_PREFIX."product_extrafields as pe ON pe.fk_object = p.rowid";
 		$sql .= " LEFT JOIN ".MAIN_DB_PREFIX."vereine_taxprofile as tp ON tp.rowid = pe.vereine_taxprofile";
@@ -229,7 +237,8 @@ class VereineFeeModel
 		}
 		$products = array();
 		while ($obj = $this->db->fetch_object($resql)) {
-			$products[(int) $obj->rowid] = array('ref' => (string) $obj->ref, 'label' => (string) $obj->label, 'taxprofile' => (string) $obj->taxprofile);
+			$products[(int) $obj->rowid] = array('ref' => (string) $obj->ref, 'label' => (string) $obj->label, 'taxprofile' => (string) $obj->taxprofile,
+				'service' => (int) $obj->fk_product_type === 1);
 		}
 		$this->db->free($resql);
 		return $products;
