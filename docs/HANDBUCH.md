@@ -89,6 +89,10 @@ Meldungen, Wahlen, Anträge, Unterschriften und Rückstände, das Dringendste zu
 - **Beiträge**: *Beitragslauf* erstellt die Rechnungen des Zeitraums nach dem Beitragsmodell der
   Mitgliedsart. Zahlungen bucht ihr in Dolibarr wie immer. Eine Überzahlung meldet die Rechnung
   selbst, unter *Überzahlungen* ordnet ihr den Mehrbetrag zu.
+  Die *Beitragsleistung* der Mitgliedsart ist eine Dienstleistung „Mitgliedsbeitrag“. Ein einmaliger
+  Zusatz im Eintrittsjahr, etwa ein T-Shirt, bekommt sein eigenes Produkt unter *Einmaliger Zusatz:
+  Leistung*. So trägt seine Rechnungszeile dessen Steuerprofil und Umsatzsteuer, nicht die des
+  Beitrags. Bleibt das Feld leer, gilt die Beitragsleistung.
 - **Mahnungen**: macht das Modul *Mahnwesen*, wenn ihr es nutzt. Erreicht ein Beitrag dort die
   letzte Stufe „Mitgliedschaft prüfen“, erscheint er beim Anlegen der nächsten Vorstandssitzung als
   Vorschlag für die Tagesordnung. Ausgeschlossen wird niemand automatisch.

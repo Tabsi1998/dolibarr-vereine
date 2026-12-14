@@ -648,6 +648,10 @@ $fee = VereineFeeRules::nextFee(array('oneoff_amount' => -5) + $shirt, '2026-03-
 same(array(0.0, '', 75.0), array($fee['oneoff_fee'], $fee['oneoff_label'], $fee['total']), 'no amount, no one-off item and no label');
 $fee = VereineFeeRules::nextFee(array('amount' => 60, 'duration_value' => 1, 'duration_unit' => 'y', 'admission_fee' => 10, 'oneoff_label' => 'Shirt', 'oneoff_amount' => 25), '2026-04-10', '');
 same(array(60.0, 10.0, 25.0, 95.0), array($fee['amount'], $fee['admission_fee'], $fee['oneoff_fee'], $fee['total']), 'admission fee and one-off item add up, each on its own');
+// Its own product with its own tax profile (#295); without one, the fee product as before.
+same(array(41, 7, 7, 0), array(VereineFeeRules::oneoffProduct(41, 7), VereineFeeRules::oneoffProduct(0, 7), VereineFeeRules::oneoffProduct(null, 7), VereineFeeRules::oneoffProduct('', 0)),
+	'one-off product: its own, else the fee product, else none');
+same(7, VereineFeeRules::oneoffProduct(-3, 7), 'a negative product id is no product');
 
 // ---------------------------------------------------------- fee discounts
 

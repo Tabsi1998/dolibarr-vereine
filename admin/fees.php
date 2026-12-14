@@ -191,6 +191,7 @@ $typesError = $feeModel->error;
 $productIds = array();
 foreach ($types as $type) {
 	$productIds[] = $type['product_id'];
+	$productIds[] = $type['oneoff_product_id'];
 }
 $products = $feeModel->products($productIds);
 $today = dol_print_date(dol_now(), '%Y-%m-%d', 'tzserver');
@@ -206,7 +207,7 @@ print dol_get_fiche_head($head, 'fees', $title, -1, 'fa-landmark');
 
 print '<span class="opacitymedium">'.$langs->trans('VereineFeesIntro').'</span><br><br>';
 print '<div class="info" data-fees-howto="1"><strong>'.$langs->trans('VereineFeesHowToTitle').'</strong><ul>';
-foreach (array('VereineFeesHowToAmount', 'VereineFeesHowToStartMonth', 'VereineFeesHowToProration', 'VereineFeesHowToAdmission', 'VereineFeesHowToProduct') as $line) {
+foreach (array('VereineFeesHowToAmount', 'VereineFeesHowToStartMonth', 'VereineFeesHowToProration', 'VereineFeesHowToAdmission', 'VereineFeesHowToProduct', 'VereineFeesHowToOneoffProduct') as $line) {
 	print '<li>'.$langs->trans($line).'</li>';
 }
 print '</ul>'.$langs->trans('VereineFeesHowToWhere', '<a href="'.DOL_URL_ROOT.'/adherents/type.php">'.$langs->trans('VereineFeesMemberTypes').'</a>').'</div>';
@@ -254,8 +255,26 @@ foreach ($types as $type) {
 			print dol_escape_htmltag($product['ref'].' - '.$product['label']);
 			print $type['product_own'] ? '' : ' <span class="opacitymedium small">('.$langs->trans('VereineFeeProductDefault').')</span>';
 			print '<br><span class="small">'.($product['taxprofile'] !== '' ? $langs->trans('VereineFeeProductTaxProfile', dol_escape_htmltag($product['taxprofile'])) : '<span class="warning">'.$langs->trans('VereineFeeProductNoTaxProfile').'</span>').'</span>';
+			// A fee is a service; a physical product here, such as a shirt, books every fee as that product (#295).
+			if (!$product['service']) {
+				print '<br><span class="small warning" data-fee-product-goods="1">'.$langs->trans('VereineFeeProductNotService').'</span>';
+			}
 		} else {
 			print '<span class="warning">'.$langs->trans('VereineFeeNoProduct').'</span>';
+		}
+		// The one-off item has a product of its own, with its own tax profile (#295).
+		if ($model['oneoff_amount'] > 0) {
+			print '<div class="small paddingtop" data-fee-oneoff-product="'.((int) $type['oneoff_product_id']).'">'.$langs->trans('VereineFeeOneoffProductShort').': ';
+			if (!$type['oneoff_product_own']) {
+				print '<span class="opacitymedium">'.$langs->trans('VereineFeeOneoffProductSame').'</span>';
+			} elseif (isset($products[$type['oneoff_product_id']])) {
+				$product = $products[$type['oneoff_product_id']];
+				print dol_escape_htmltag($product['ref'].' - '.$product['label']).'<br>'
+					.($product['taxprofile'] !== '' ? $langs->trans('VereineFeeProductTaxProfile', dol_escape_htmltag($product['taxprofile'])) : '<span class="warning">'.$langs->trans('VereineFeeProductNoTaxProfile').'</span>');
+			} else {
+				print '<span class="warning">'.$langs->trans('VereineFeeOneoffProductMissing').'</span>';
+			}
+			print '</div>';
 		}
 		print '</td>';
 		$fee = VereineFeeRules::nextFee($model, $today, '');

@@ -164,6 +164,7 @@ class VereineFeeRun
 				'type_id' => $type['id'],
 				'type_label' => $type['label'],
 				'product_id' => $type['product_id'],
+				'oneoff_product_id' => $type['oneoff_product_id'],
 				'exit_last_day' => isset($exits[$memberId]) ? $exits[$memberId]['last_day'] : '',
 			);
 			$paidUntil = VereineMemberSummary::dayOf($obj->datefin);
@@ -617,13 +618,16 @@ class VereineFeeRun
 					return $this->fail('admission line: '.$invoice->error);
 				}
 			}
-			// The one-off item of the year of joining (#292): a line of its own, never part of the fee.
+			// The one-off item of the year of joining (#292): a line of its own, never part of the fee,
+			// with its own product and VAT rate (#295), the fee product's when the member type names none.
 			if ($fee['oneoff_fee'] > 0) {
 				$oneoff = self::oneoffLabel($fee, $langs);
 				if ($named) {
 					$oneoff = $langs->transnoentities('VereineFeeRunLineFor', $row['name'], $oneoff);
 				}
-				if ($invoice->addline($oneoff, 0, 1, $vat, 0, 0, $productId, 0, '', '', 0, 0, 0, 'TTC', $fee['oneoff_fee'], 1) <= 0) {
+				$oneoffProduct = (int) $row['oneoff_product_id'];
+				$oneoffVat = $oneoffProduct > 0 ? get_default_tva($mysoc, $customer, $oneoffProduct) : 0;
+				if ($invoice->addline($oneoff, 0, 1, $oneoffVat, 0, 0, $oneoffProduct, 0, '', '', 0, 0, 0, 'TTC', $fee['oneoff_fee'], 1) <= 0) {
 					return $this->fail('one-off line: '.$invoice->error);
 				}
 			}

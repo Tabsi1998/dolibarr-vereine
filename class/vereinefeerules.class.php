@@ -83,6 +83,20 @@ class VereineFeeRules
 	}
 
 	/**
+	 * Product of the invoice line of the one-off item (#295): its own, so that a shirt keeps its own
+	 * tax profile; the fee product when the member type names none.
+	 *
+	 * @param int|string|null $ownProduct Product of the one-off item, empty when none
+	 * @param int|string|null $feeProduct Product of the fee line, 0 when none
+	 * @return int Product id, 0 when none
+	 */
+	public static function oneoffProduct($ownProduct, $feeProduct)
+	{
+		$own = (int) $ownProduct;
+		return $own > 0 ? $own : max(0, (int) $feeProduct);
+	}
+
+	/**
 	 * Length of a period in months, when it is counted in months or years.
 	 *
 	 * @param array<string,mixed> $model Normalized model
