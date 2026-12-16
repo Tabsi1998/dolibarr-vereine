@@ -1180,6 +1180,13 @@ same(array('rechnungspruefung'), $signatureRules['audit_report']['roles'], 'the 
 same(array(), VereineSignatureRules::normalize(null, array('obmann'))['audit_report']['roles'], 'a function the catalogue lacks is left out');
 expect(VereineSignatureRules::wanted($signatureRules, 'letter') && !VereineSignatureRules::wanted(VereineSignatureRules::normalize(array('letter' => array('roles' => array())), $codes), 'letter'),
 	'a kind without a function is switched off');
+// #287: a signed document is seen with the rights of the page it belongs to.
+expect(!VereineSignatureRules::mayRead('account', false, false, true, true), 'the signed account needs the bank right');
+expect(VereineSignatureRules::mayRead('account', false, true, false, false), 'the bank right opens the signed account');
+expect(!VereineSignatureRules::mayRead('audit_report', false, true, false, false), 'the signed audit report needs invoice right or auditor');
+expect(VereineSignatureRules::mayRead('audit_report', false, false, true, false) && VereineSignatureRules::mayRead('audit_report', false, false, false, true), 'invoice right or auditor open the audit report');
+expect(VereineSignatureRules::mayRead('account', true, false, false, false) && VereineSignatureRules::mayRead('letter', false, false, false, false), 'admin and the member rights open the rest');
+expect(!VereineSignatureRules::mayRead('unknown', false, true, true, true), 'an unknown kind is refused');
 $own = VereineSignatureRules::normalize(array('letter' => array('roles' => array('obmann', 'kassier', 'obmann', 'unknown'), 'mode' => 'min', 'min' => 5)), $codes);
 same(array(array('obmann', 'kassier'), 'min', 2), array($own['letter']['roles'], $own['letter']['mode'], $own['letter']['min']), 'doubles and unknown functions drop out, min never exceeds the functions');
 same(array(), VereineSignatureRules::validate($own), 'own rules are fine');

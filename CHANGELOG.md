@@ -7,6 +7,11 @@ Vorabversionen. Der Abschnitt einer Version ist der Text ihres GitHub-Releases.
 
 ## [Unreleased]
 
+### Behoben
+
+- Signierte Dokumente: Download und Prüfansicht prüfen jetzt die Rechte der Seite, zu der das Dokument gehört
+  (Einnahmen-Ausgaben-Rechnung: Bankrecht, Prüfbericht: Rechnungsrecht oder Rechnungsprüfung) (#287).
+
 ## [1.10.1] - 2026-12-14
 
 Der einmalige Zusatz (z. B. das Vereins-T-Shirt) bekommt ein eigenes Produkt mit eigener Steuer.
