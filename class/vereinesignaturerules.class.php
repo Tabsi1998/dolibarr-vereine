@@ -128,6 +128,30 @@ class VereineSignatureRules
 	}
 
 	/**
+	 * Whether a person may see the signed document of a kind: the rights of the page the document belongs to.
+	 *
+	 * @param string $kind      Kind of document
+	 * @param bool   $isAdmin   Administrator
+	 * @param bool   $canBank   Right to read bank accounts (account.php)
+	 * @param bool   $canInvoice Right to read invoices (audit.php)
+	 * @param bool   $isAuditor Auditor today (audit.php)
+	 * @return bool
+	 */
+	public static function mayRead($kind, $isAdmin, $canBank, $canInvoice, $isAuditor)
+	{
+		if ($isAdmin) {
+			return true;
+		}
+		if ($kind === self::KIND_ACCOUNT) {
+			return $canBank;
+		}
+		if ($kind === self::KIND_AUDIT_REPORT) {
+			return $canInvoice || $isAuditor;
+		}
+		return in_array($kind, self::KINDS, true);
+	}
+
+	/**
 	 * Whether a kind of document is signed at all.
 	 *
 	 * @param array<string,array<string,mixed>> $rules Normalized rules

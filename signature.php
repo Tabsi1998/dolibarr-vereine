@@ -96,6 +96,21 @@ $qesTimeout = 3600;
 
 
 /**
+ * Whether the user may see the document a run signs: the same rights as on the page the document belongs to (#287).
+ *
+ * @param DoliDB              $db   Database handler
+ * @param User                $user User
+ * @param array<string,mixed> $run  Run of VereineSignatures::fetch()
+ * @return bool
+ */
+function vereineSignatureMayRead($db, $user, array $run)
+{
+	$kind = (string) $run['kind'];
+	return VereineSignatureRules::mayRead($kind, !empty($user->admin), $user->hasRight('banque', 'lire'), $user->hasRight('facture', 'lire'),
+		$kind === VereineSignatureRules::KIND_AUDIT_REPORT && (new VereineAudit($db))->isAuditor($user));
+}
+
+/**
  * The document a run signs and the page it belongs to.
  *
  * @param DoliDB              $db  Database handler
@@ -166,6 +181,9 @@ function vereineQesKeep($db, $signatures, array $pending, $signed, $user, $langs
 if ($action === 'qes') {
 	// On the way to the signature service; whoever has to sign may, with or without the right to change members (#269).
 	$run = $signatures->fetch(GETPOSTINT('signature'));
+	if ($run !== null && !vereineSignatureMayRead($db, $user, $run)) {
+		accessforbidden();
+	}
 	$document = $run !== null ? vereineSignatureDocument($db, $run) : array('file' => '', 'back' => dol_buildpath('/vereine/vereineindex.php', 1));
 	$refused = '';
 	if ($run === null || $run['status'] !== VereineSignatures::STATUS_OPEN) {
@@ -235,6 +253,9 @@ if (GETPOSTISSET('qes')) {
 $run = $signatures->fetch(GETPOSTINT('signature'));
 $file = $run !== null ? VereineSignatures::qesPath($run['id']) : '';
 if ($run === null || !is_file($file)) {
+	accessforbidden();
+}
+if (!vereineSignatureMayRead($db, $user, $run)) {
 	accessforbidden();
 }
 
