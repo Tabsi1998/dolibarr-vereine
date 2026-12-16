@@ -7,6 +7,14 @@ Vorabversionen. Der Abschnitt einer Version ist der Text ihres GitHub-Releases.
 
 ## [Unreleased]
 
+## [1.10.2] - 2026-12-16
+
+Sicherheits-Fix: Rechteprüfung bei signierten Dokumenten. Dringend empfohlenes Update.
+
+### Behoben
+
+- Sicherheits-Fix: Rechteprüfung bei signierten Dokumenten (#287).
+
 ### Behoben
 
 - Signierte Dokumente: Download und Prüfansicht prüfen jetzt die Rechte der Seite, zu der das Dokument gehört
@@ -2391,7 +2399,8 @@ Erste Vorabversion: das Fundament, auf dem jede spätere Version aufbaut.
 - Release-Werkzeuge: Pakete werden lokal gebaut und veröffentlicht und von GitHub
   gegen den getaggten Commit erneut geprüft.
 
-[Unreleased]: https://github.com/Tabsi1998/dolibarr-vereine/compare/v1.10.1...HEAD
+[Unreleased]: https://github.com/Tabsi1998/dolibarr-vereine/compare/v1.10.2...HEAD
+[1.10.2]: https://github.com/Tabsi1998/dolibarr-vereine/releases/tag/v1.10.2
 [1.10.1]: https://github.com/Tabsi1998/dolibarr-vereine/releases/tag/v1.10.1
 [1.10.0]: https://github.com/Tabsi1998/dolibarr-vereine/releases/tag/v1.10.0
 [1.9.0]: https://github.com/Tabsi1998/dolibarr-vereine/releases/tag/v1.9.0
