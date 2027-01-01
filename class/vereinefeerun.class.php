@@ -34,6 +34,7 @@ require_once __DIR__.'/vereineexits.class.php';
 require_once __DIR__.'/vereinesepastore.class.php';
 require_once __DIR__.'/vereinemembersummary.class.php';
 require_once __DIR__.'/vereinelog.class.php';
+require_once __DIR__.'/vereinefeemail.class.php';
 
 /**
  * Preview and execution of a fee run.
@@ -76,6 +77,11 @@ class VereineFeeRun
 	 * @var string Why the last direct debit request failed
 	 */
 	public $sepaError = '';
+
+	/**
+	 * @var bool Note every invoice created to be sent by e-mail, see VereineFeeMail
+	 */
+	public $queueMail = false;
 
 	/**
 	 * Constructor.
@@ -168,6 +174,7 @@ class VereineFeeRun
 				'exit_last_day' => isset($exits[$memberId]) ? $exits[$memberId]['last_day'] : '',
 			);
 			$paidUntil = VereineMemberSummary::dayOf($obj->datefin);
+			$base['paid_until'] = $paidUntil;
 			$joinedOn = VereineMemberSummary::datePart($obj->datevalid);
 			$fee = VereineFeeRules::nextFee($type['model'], $joinedOn, $paidUntil);
 			if ($fee === null) {
@@ -554,6 +561,10 @@ class VereineFeeRun
 			if ($member->fetch($row['member_id']) <= 0) {
 				return $this->fail('member '.$row['member_id'].': '.$member->error);
 			}
+			// The scheduled job and a person may run at the same time: whoever comes second finds the period taken.
+			if ($this->periodTaken($row)) {
+				return $this->fail($langs->transnoentities('VereineFeeRunTaken'));
+			}
 			$subscriptionId = $member->subscription($this->moment($row['fee']['start']), $row['fee']['amount'], 0, '', $this->lineLabel($row, false), '', '', '', $this->moment($row['fee']['end']));
 			if ($subscriptionId <= 0) {
 				return $this->fail('subscription: '.$member->error.' '.implode(' | ', (array) $member->errors));
@@ -598,7 +609,12 @@ class VereineFeeRun
 				$invoice->mode_reglement_id = $directDebitMode;
 			}
 		}
-		if ($invoice->create($user) <= 0) {
+		// The association's own due day, when it set one; a direct debit keeps its collection day.
+		$dueDay = $debit ? '' : VereineFeeMail::dueDay($rows[0]['fee']['start']);
+		if ($dueDay !== '') {
+			$invoice->cond_reglement_id = 0;
+		}
+		if ($invoice->create($user, 0, $dueDay !== '' ? $this->moment($dueDay) : 0) <= 0) {
 			return $this->fail('invoice: '.$invoice->error.' '.implode(' | ', (array) $invoice->errors));
 		}
 
@@ -635,6 +651,16 @@ class VereineFeeRun
 		if ($invoice->validate($user) <= 0) {
 			return $this->fail('validate invoice: '.$invoice->error.' '.implode(' | ', (array) $invoice->errors));
 		}
+		// Validating works the due day out again when Dolibarr sets the invoice date to the day of validation.
+		if ($dueDay !== '' && !$this->db->query("UPDATE ".MAIN_DB_PREFIX."facture SET date_lim_reglement = '".$this->db->escape($dueDay)."' WHERE rowid = ".((int) $invoice->id))) {
+			return $this->fail('due day: '.$this->db->lasterror());
+		}
+		if ($this->queueMail) {
+			$feeMail = new VereineFeeMail($this->db);
+			if (!$feeMail->enqueue((int) $invoice->id)) {
+				return $this->fail('e-mail: '.$feeMail->error);
+			}
+		}
 		$this->db->commit();
 
 		foreach ($rows as $row) {
@@ -664,6 +690,8 @@ class VereineFeeRun
 	 */
 	private function createPeriod(array $row, $user)
 	{
+		global $langs;
+
 		require_once DOL_DOCUMENT_ROOT.'/adherents/class/adherent.class.php';
 
 		$member = new Adherent($this->db);
@@ -672,12 +700,29 @@ class VereineFeeRun
 			return -1;
 		}
 		$fee = $row['fee'];
+		$this->db->begin();
+		if ($this->periodTaken($row)) {
+			return $this->fail($langs->transnoentities('VereineFeeRunTaken'));
+		}
 		if ($member->subscription($this->moment($fee['start']), 0, 0, '', $this->lineLabel($row, false), '', '', '', $this->moment($fee['end'])) <= 0) {
-			$this->error = trim('subscription: '.$member->error.' '.implode(' | ', (array) $member->errors));
-			return -1;
+			return $this->fail(trim('subscription: '.$member->error.' '.implode(' | ', (array) $member->errors)));
 		}
 		VereineLog::add($this->db, $user, VereineLog::FEE_PERIOD, (int) $member->id, (int) $member->fk_soc, $fee['start'].' - '.$fee['end'].' / '.$row['discount']['reason']);
+		$this->db->commit();
 		return 1;
+	}
+
+	/**
+	 * Lock the member and tell whether another run has created the period meanwhile. Inside a transaction only.
+	 *
+	 * @param array<string,mixed> $row Row of the preview
+	 * @return bool
+	 */
+	private function periodTaken(array $row)
+	{
+		$resql = $this->db->query("SELECT datefin FROM ".MAIN_DB_PREFIX."adherent WHERE rowid = ".((int) $row['member_id'])." FOR UPDATE");
+		$current = $resql ? $this->db->fetch_object($resql) : null;
+		return !$current || VereineMemberSummary::dayOf($current->datefin) >= $row['fee']['start'];
 	}
 
 	/**

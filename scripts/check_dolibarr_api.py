@@ -352,6 +352,13 @@ CONTRACTS = (
     # Meetings and their invitations (issue #94)
     ("htdocs/core/class/CMailFile.class.php", "public function __construct($subject, $to, $from, $msg, $filename_list = array(), $mimetype_list = array(), $mimefilename_list = array(), $addr_cc = \"\", $addr_bcc = \"\", $deliveryreceipt = 0, $msgishtml = 0, $errors_to = '', $css = '', $trackid = ''",
      "invitations are sent through Dolibarr's own mail sending"),
+    ("htdocs/compta/facture/class/facture.class.php", "public function create(User $user, $notrigger = 0, $forceduedate = 0, $updatecurrencyrate = 0)", "a fee invoice gets the association's own due day (#302)"),
+    ("htdocs/compta/facture/class/facture.class.php", "public function generateDocument(", "the PDF of a fee invoice sent by e-mail (#302)"),
+    ("htdocs/core/class/commoninvoice.class.php", "public $date_lim_reglement", "due day of a fee invoice (#302)"),
+    ("htdocs/core/lib/functions.lib.php", "function make_substitutions(", "placeholders of the e-mail template of a fee invoice (#302)"),
+    ("htdocs/core/lib/functions.lib.php", "function dol_textishtml(", "an e-mail template with HTML goes out as HTML (#302)"),
+    ("htdocs/install/mysql/tables/llx_c_email_templates.sql", "type_template", "Dolibarr's e-mail templates for invoices (#302)"),
+    ("htdocs/core/triggers/interface_50_modAgenda_ActionsAuto.class.php", "BILL_SENTBYMAIL", "the event about a sent invoice (#302)"),
     ("htdocs/core/class/CMailFile.class.php", "public function sendfile()", "sending reports success or failure per invitation"),
     # Statutes as text and versions (issue #88)
     ("htdocs/core/lib/files.lib.php", "function dol_move_uploaded_file($src_file, $dest_file, $allowoverwrite, $disablevirusscan = 0, $uploaderrorcode = 0, $nohook = 0",

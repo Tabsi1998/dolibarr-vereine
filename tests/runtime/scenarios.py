@@ -2396,7 +2396,9 @@ def duties(stack: Stack) -> str:
     page_ok(browser.submit(form.form(name="vereineduty"), {"active": "1"}), "switch the report of donations on")
     page = page_ok(browser.get(base), "the calendar with the report of donations")
     due = dict(re.findall(r'data-duty-code="([a-z_]+)" data-duty-state="[a-z]+" data-duty-due="([\d-]*)"', page.text))
-    expect(due.get("donations") == f"{year + 1}-02-28", f"the report of donations is due end of February: {due.get('donations')}")
+    # 29 February in a leap year.
+    end_of_february = (datetime.date(year + 1, 3, 1) - datetime.timedelta(days=1)).isoformat()
+    expect(due.get("donations") == end_of_february, f"the report of donations is due end of February: {due.get('donations')}")
     expect("report" not in due, "what follows an event stands in the year's plan although it has no day")
     expect(due.get("account") == f"{year + 1}-05-31", f"the account is due five months after the year: {due.get('account')}")
     expect('data-duty-unplanned="1"' in page.text, "the duties already have tasks although nobody planned them")
@@ -2412,7 +2414,7 @@ def duties(stack: Stack) -> str:
     tasks = stack.sql("SELECT d.code, t.due_on, t.fk_adherent, t.fk_actioncomm FROM llx_vereine_duty_task as t"
                       f" INNER JOIN llx_vereine_duty as d ON d.rowid = t.fk_duty WHERE t.fiscal_year = {year} ORDER BY d.code")
     planned = {row[0]: row for row in tasks}
-    expect("donations" in planned and planned["donations"][1][:10] == f"{year + 1}-02-28", f"the tasks of the year: {tasks}")
+    expect("donations" in planned and planned["donations"][1][:10] == end_of_february, f"the tasks of the year: {tasks}")
     expect(int(planned["donations"][2]) == kassier, f"the report of donations went to {planned['donations'][2]}, the treasurer is {kassier}")
     events = {row[0] for row in stack.sql("SELECT id FROM llx_actioncomm WHERE label LIKE 'Vereinspflicht%'")}
     expect(str(planned["donations"][3]) in events, f"no agenda event for the report of donations: {sorted(events)}")
@@ -4705,7 +4707,9 @@ def taxcheck(stack: Stack) -> str:
     expect(stack.value("SELECT COUNT(*) FROM llx_vereine_log WHERE action = 'tax_profile_set'") == "1", "the assignment is not in the log")
     again = page_ok(browser.get(f"{base}?year={year}"), "the check after assigning")
     expect(f'data-taxcheck-line="{line}"' not in again.text, "an assigned line is still listed")
-    refused = page_ok(browser.post(f"{base}?year={year}", [("token", token_of(again)), ("action", "assign"), (f"line[{line}]", "1"),
+    # When this was the only line of the year, as on 1 January, the page has no form left: the token comes from another page.
+    token = token_of(page_ok(browser.get("/custom/vereine/admin/fees.php"), "a page with a form"))
+    refused = page_ok(browser.post(f"{base}?year={year}", [("token", token), ("action", "assign"), (f"line[{line}]", "1"),
                                                          (f"profile[{line}]", rows[line][0])]), "assign the same line again")
     expect("Keine Zeile zugeordnet" in html.unescape(refused.text), "a line with a profile was assigned again")
     return (f"{len(rows)} lines of {year} without profile, the fee line suggested and ticked, {len(manual)} left to check by hand; "
@@ -7486,7 +7490,9 @@ def memberfile(stack: Stack) -> str:
     # Who was active this year, with the number per kind, as list, as file and in the statistics.
     page = page_ok(browser.get(f"/custom/vereine/participations.php?year={year}"), "the active members")
     active = int(re.search(r'data-active-members="(\d+)"', page.text).group(1))
-    expect(active >= 3 and f'data-active-member="{ben}" data-active-count="{before[ben][1] + 3}"' in page.text
+    # On 1 January the helper shift of yesterday belongs to the year before.
+    added = 3 if yesterday[:4] == year else 2
+    expect(active >= 3 and f'data-active-member="{ben}" data-active-count="{before[ben][1] + added}"' in page.text
            and f'data-active-member="{carla}" data-active-count="{before[carla][1] + 2}"' in page.text, f"the active members of {year}: {active}")
     csv = browser.get(f"/custom/vereine/participations.php?year={year}&action=csv&token={token_of(page)}")
     expect(csv.body[:3] == b"\xef\xbb\xbf" and csv.body.decode("utf-8").splitlines()[0].startswith("\ufeffName;Teilnahmen;Stunden"), f"the file: {csv.body[:120]!r}")
@@ -7613,6 +7619,109 @@ def partnersite(stack: Stack) -> str:
             "kept, an SVG refused, each as a file with ETag and 304, nothing of third parties off the website; a removed banner gone")
 
 
+def feeauto(stack: Stack) -> str:
+    """The automatic renewal: off at first, one invoice and one e-mail per member, the same again creates and sends nothing,
+    what needs a person stays and is reported once (#302)."""
+    browser = stack.browser()
+    setup = "/custom/vereine/admin/fees.php"
+    mail = stack.mailpit()
+    today = stack.today()
+    year = int(today[:4])
+    members = stack.php_fixture("feeautomembers")["members"]
+    stack.sql("INSERT INTO llx_c_email_templates (entity, module, type_template, private, label, position, enabled, active, topic, joinfiles, content, datec) "
+              "VALUES (1, '', 'facture_send', 0, 'RT Beitrag', 1, '1', 1, 'Beitrag __REF__', '1', "
+              "'<p>__(Hello)__ __THIRDPARTY_NAME__, offen sind __AMOUNT_FORMATED__.</p>', NOW())")
+    template = stack.value("SELECT rowid FROM llx_c_email_templates WHERE label = 'RT Beitrag'")
+
+    def invoices(person: str) -> list[list[str]]:
+        return stack.sql("SELECT f.rowid, f.ref, f.date_lim_reglement, f.fk_statut, IFNULL(m.status, ''), DATE(s.dateadh), DATE(s.datef) "
+                         "FROM llx_element_element as ee INNER JOIN llx_facture as f ON f.rowid = ee.fk_target INNER JOIN llx_subscription as s ON s.rowid = ee.fk_source "
+                         "LEFT JOIN llx_vereine_fee_mail as m ON m.fk_facture = f.rowid "
+                         f"WHERE ee.sourcetype = 'subscription' AND ee.targettype = 'facture' AND s.fk_adherent = {members[person]} ORDER BY f.rowid")
+
+    def sent_to(address: str) -> list[dict]:
+        return [message for message in mail.messages() if address in {to["Address"].lower() for to in message.get("To") or []}]
+
+    expect(stack.value("SELECT COUNT(*) FROM llx_cronjob WHERE label = 'VereineCronFees' AND status = 1") == "1", "the scheduled job is not registered")
+    before = stack.value("SELECT COUNT(*) FROM llx_facture")
+    off = stack.php_fixture("runfeeauto")
+    expect(off["failed"] == 0 and "off" in off["output"] and stack.value("SELECT COUNT(*) FROM llx_facture") == before, f"the job did something while switched off: {off}")
+
+    page = page_ok(browser.get(setup), "fee setup")
+    expect(int(re.search(r'data-feeauto-renew="(\d+)"', page.text).group(1)) >= 2 and "Ausgeschaltet" in page.text, "the setup does not say what switching on would do")
+    wrong = {"auto_active": "1", "auto_due": "date", "auto_day": "30", "auto_month": "2", "auto_report": "niemand", "auto_template": "0"}
+    refused = html.unescape(page_ok(browser.submit(page.form(name="vereinefeeauto"), wrong), "a due day that does not exist").text)
+    expect("Diesen Tag gibt es nicht" in refused and "keine gültige E-Mail-Adresse" in refused and stack.const("VEREINE_FEE_AUTO") != "1", "wrong settings were stored or not explained")
+    right = {"auto_active": "1", "auto_due": "date", "auto_day": "31", "auto_month": "3", "auto_report": "kassier@runtime-verein.test", "auto_template": template}
+    page_ok(browser.submit(page_ok(browser.get(setup), "fee setup").form(name="vereinefeeauto"), right), "switch the renewal on")
+    expect([stack.const(f"VEREINE_FEE_{name}") for name in ("AUTO", "DUE", "DUE_DAY", "DUE_MONTH", "MAIL_TEMPLATE")] == ["1", "date", "31", "3", template],
+           "the settings were not stored")
+
+    # The mail server is out of reach on the first day: the invoice exists, the e-mail waits.
+    port = stack.value("SELECT value FROM llx_const WHERE name = 'MAIN_MAIL_SMTP_PORT'")
+    mail.clear()
+    stack.sql("UPDATE llx_const SET value = '1' WHERE name = 'MAIN_MAIL_SMTP_PORT'")
+    first = stack.php_fixture("runfeeauto")
+    stack.sql(f"UPDATE llx_const SET value = '{port}' WHERE name = 'MAIN_MAIL_SMTP_PORT'")
+    earliest = (datetime.date.fromisoformat(today) + datetime.timedelta(days=14)).isoformat()
+    due = max(f"{year}-03-31", earliest)
+    vera, oskar = invoices("renew"), invoices("noaddress")
+    expect(len(vera) == 1 and vera[0][2:] == [due, "1", "failed", today, f"{year}-12-31"], f"Vera after the first day: {vera}, expected due {due}; {first}")
+    expect(len(oskar) == 1 and oskar[0][4] == "no_address", f"Oskar without an address: {oskar}")
+    expect([invoices(person) for person in ("backlog", "first", "left")] == [[], [], []], "the job created a fee that needs a person, or one after the exit")
+    expect(first["failed"] >= 2 and "report not sent" in first["output"], f"the job hides its failures: {first}")
+
+    # The next day the e-mail and the report go out; the day after that nothing.
+    total = stack.value("SELECT COUNT(*) FROM llx_facture")
+    second = stack.php_fixture("runfeeauto")
+    letters = sent_to("vera@runtime-verein.test")
+    expect(len(letters) == 1 and letters[0]["Subject"] == f"Beitrag {vera[0][1]}", f"e-mails to Vera: {[message.get('Subject') for message in letters]}; {second}")
+    detail = mail.message(letters[0]["ID"])
+    expect("Vera" in detail["HTML"] and "__" not in detail["HTML"] and [part["FileName"] for part in detail["Attachments"]] == [f"{vera[0][1]}.pdf"],
+           f"the e-mail to Vera: {detail['HTML'][:300]!r}, {[part['FileName'] for part in detail['Attachments']]}")
+    with urllib.request.urlopen(f"{mail.base}/api/v1/message/{letters[0]['ID']}/part/{detail['Attachments'][0]['PartID']}", timeout=30) as response:
+        text = pdf_bytes_text(response.read())
+    expect("/".join(reversed(due.split("-"))) in text or ".".join(reversed(due.split("-"))) in text, f"the PDF does not name the due day {due}: {text[:600]!r}")
+    reports = sent_to("kassier@runtime-verein.test")
+    body = mail.message(reports[0]["ID"])["Text"] if reports else ""
+    expect(len(reports) == 1 and "Rita" in body and "Nils" in body and oskar[0][1] in body and "Vera" in body and "Lea" not in body and body.count("Rita") == 1
+           and "2 Beiträge verlängert" in reports[0]["Subject"],
+           f"{len(reports)} reports: {body!r}")
+    third = stack.php_fixture("runfeeauto")
+    expect(len(sent_to("vera@runtime-verein.test")) == 1 and len(sent_to("kassier@runtime-verein.test")) == 1
+           and stack.value("SELECT COUNT(*) FROM llx_facture") == total and third["failed"] == 0, f"a third run created or sent something again: {third}")
+    expect(invoices("renew")[0][4] == "sent", f"the invoice does not show that it was sent: {invoices('renew')}")
+    events = stack.value(f"SELECT COUNT(*) FROM llx_actioncomm WHERE elementtype = 'invoice' AND fk_element = {vera[0][0]} AND code = 'AC_BILL_SENTBYMAIL'")
+    expect(events == "1", f"{events} events about the e-mail at the invoice, expected one")
+
+    # With an address entered and asked for by hand, Oskar's invoice goes out.
+    stack.sql(f"UPDATE llx_societe SET email = 'oskar@runtime-verein.test' WHERE rowid = (SELECT fk_soc FROM llx_adherent WHERE rowid = {members['noaddress']})")
+    page = page_ok(browser.get("/custom/vereine/fees_run.php"), "fee run with an e-mail that did not go out")
+    page_ok(browser.submit(page.form(name=f"vereinefeemail{oskar[0][0]}")), "send Oskar's invoice again")
+    expect(invoices("noaddress")[0][4] == "sent" and len(sent_to("oskar@runtime-verein.test")) == 1, f"Oskar's invoice by hand: {invoices('noaddress')}")
+
+    # A run that broke off while sending: nobody knows whether the e-mail left, so it is reported and never sent again.
+    stack.sql(f"UPDATE llx_vereine_fee_mail SET status = 'sending' WHERE fk_facture = {vera[0][0]}")
+    stack.php_fixture("runfeeauto")
+    reports = sent_to("kassier@runtime-verein.test")
+    expect(len(sent_to("vera@runtime-verein.test")) == 1 and len(reports) == 2, "an e-mail of unknown fate was sent again or not reported")
+    stack.sql(f"UPDATE llx_vereine_fee_mail SET status = 'sent' WHERE fk_facture = {vera[0][0]}")
+
+    # By hand: the first fee, sent at once.
+    page = page_ok(browser.get(f"/custom/vereine/fees_run.php?dueuntil={today}"), "fee run")
+    expect(f'data-fee-due="{due}"' in page.text and re.search(r'name="sendmail" value="1" checked', page.text) is not None, "the fee run does not show due day and sending")
+    fields = [("token", token_of(page)), ("action", "run"), ("dueuntil", today), ("typeid", "0"), ("fees[]", f"{members['first']}:{today}"), ("sendmail", "1")]
+    done = page_ok(browser.post("/custom/vereine/fees_run.php", fields), "the first fee by hand")
+    nils = invoices("first")
+    expect(len(nils) == 1 and nils[0][2] == due and nils[0][4] == "sent" and len(sent_to("nils@runtime-verein.test")) == 1, f"the first fee by hand: {nils}")
+    expect("1 von 1 Beitragsrechnungen verschickt" in html.unescape(done.text) and 'data-fee-mail="sent"' in done.text,
+           "the fee run does not show what became of the e-mails")
+    page_ok(browser.submit(page_ok(browser.get(setup), "fee setup").form(name="vereinefeeauto"), {"auto_due": "partner", "auto_template": "0"}, drop=("auto_active",)), "switch off")
+    expect(stack.const("VEREINE_FEE_AUTO") == "0" and stack.const("VEREINE_FEE_DUE") == "partner", "the renewal is still on")
+    return (f"off: nothing; on: Vera renewed to 31 December, due {due}, e-mail failed on the first day and went out once on the second with the template and the PDF; "
+            "a third run nothing; no address, arrears and a first fee reported once, nothing after an exit; a broken-off e-mail reported, not repeated; by hand with sending")
+
+
 SCENARIOS = (
     ("upgrade", "An installation of the previous release upgrades to this package", upgrade, ()),
     ("deploy", "The package deploys through Deploy an external module", deploy, ("upgrade",)),
@@ -7712,6 +7821,7 @@ SCENARIOS = (
     ("erasure", "Erasing after the exit: preview, hold, only what is due, the name last", erasure, ("disclosure", "openapi")),
     ("disable", "Disabling keeps data and rights for the next activation", disable, ("partners",)),
     ("arrears", "With the Mahnwesen module: one proposal per fee at the last step, updated by payment and pause, board only", arrears, ("erasure", "disable")),
+    ("feeauto", "Automatic renewal: one invoice and one e-mail per member, nothing twice, the rest reported to the association", feeauto, ("arrears",)),
 )
 
 
