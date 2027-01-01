@@ -83,7 +83,12 @@ class VereineMail
 		global $mysoc;
 
 		$name = VereineMailRules::senderName(getDolGlobalString(self::CONST_FROM_NAME));
-		return VereineMailRules::named($name !== '' ? $name : (string) $mysoc->name, self::sender());
+		$address = self::sender();
+		if ($name === '') {
+			return VereineMailRules::named((string) $mysoc->name, $address);
+		}
+		// The chosen name also replaces one that Dolibarr's own sender already has.
+		return VereineMailRules::named($name, preg_match('/<([^<>]+)>\s*$/', $address, $match) ? $match[1] : $address);
 	}
 
 	/**

@@ -5693,6 +5693,12 @@ def mailsending(stack: Stack) -> str:
     expect(len(test) == 1 and test[0].get("From", {}).get("Address") == "office@runtime-verein.test" and test[0]["From"].get("Name") == "Büro Runtime"
            and any(to.get("Address") == "admin@runtime-verein.test" for to in test[0].get("To", [])),
            f"the test e-mail: {[(m.get('From'), m.get('To')) for m in test]}")
+
+    # The chosen name also replaces a name that Dolibarr's own sender has.
+    stack.sql("UPDATE llx_const SET value = 'Alter Name <alt@runtime-verein.test>' WHERE name = 'MAIN_MAIL_EMAIL_FROM'")
+    page_ok(browser.submit(page_ok(browser.get(setup), "setup").form(name="vereinemail"), {"VEREINE_MAIL_FROM": ""}), "no own sender")
+    text = html.unescape(page_ok(browser.get(setup), "setup").text)
+    expect("Büro Runtime <alt@runtime-verein.test>" in text, "the chosen name does not replace the name of Dolibarr's sender")
     return ("mail server out of reach: nobody invited, said in plain words without escaped line breaks; a sender that is no address refused, "
             "the own sender stored; failed invitations sent again with it, proof counts two attempts; the name of the association in front, then a name of its own; test e-mail from the own sender")
 def itemkinds(stack: Stack) -> str:
