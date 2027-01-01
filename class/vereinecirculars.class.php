@@ -162,7 +162,7 @@ class VereineCirculars
 			return -1;
 		}
 		$id = (int) $this->db->last_insert_id(MAIN_DB_PREFIX.'vereine_circular');
-		$from = VereineMail::sender();
+		$from = VereineMail::from();
 		$templates = new VereineMailTemplates($this->db);
 		foreach ($voters as $voter) {
 			$sentAt = null;
@@ -363,7 +363,7 @@ class VereineCirculars
 			$this->errors[] = 'VereineCircularErrorNotOpen';
 			return 0;
 		}
-		$from = VereineMail::sender();
+		$from = VereineMail::from();
 		$templates = new VereineMailTemplates($this->db);
 		$sent = 0;
 		foreach ($this->votes($id) as $row) {

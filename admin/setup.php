@@ -86,7 +86,7 @@ $action = GETPOST('action', 'aZ09');
 
 if ($action == 'savemail') {
 	$mailer = new VereineMail($db);
-	$saved = $mailer->saveSender(GETPOST('VEREINE_MAIL_FROM', 'alphanohtml'));
+	$saved = $mailer->saveSender(GETPOST('VEREINE_MAIL_FROM', 'alphanohtml'), GETPOST('VEREINE_MAIL_FROM_NAME', 'alphanohtml'));
 	if ($saved > 0) {
 		setEventMessages($langs->trans('VereineMailSenderSaved'), null, 'mesgs');
 		header('Location: '.$_SERVER['PHP_SELF'].'#vereinemail');
@@ -98,8 +98,8 @@ if ($action == 'savemail') {
 	$to = trim((string) $user->email);
 	if ($to === '') {
 		setEventMessages($langs->trans('VereineMailTestNoAddress'), null, 'errors');
-	} elseif ($mailer->send($langs->transnoentities('VereineMailTestSubject'), $to, $langs->transnoentities('VereineMailTestText', VereineMail::sender()), 'vereinetest')) {
-		setEventMessages($langs->trans('VereineMailTestSent', $to, VereineMail::sender()), null, 'mesgs');
+	} elseif ($mailer->send($langs->transnoentities('VereineMailTestSubject'), $to, $langs->transnoentities('VereineMailTestText', VereineMail::from()), 'vereinetest')) {
+		setEventMessages($langs->trans('VereineMailTestSent', $to, dol_escape_htmltag(VereineMail::from())), null, 'mesgs');
 		header('Location: '.$_SERVER['PHP_SELF'].'#vereinemail');
 		exit;
 	} else {
@@ -257,10 +257,14 @@ print '<div class="opacitymedium small paddingbottom">'.$langs->trans('VereineMa
 print '<form method="POST" action="'.$_SERVER['PHP_SELF'].'#vereinemail" name="vereinemail">';
 print '<input type="hidden" name="token" value="'.newToken().'">';
 print '<input type="hidden" name="action" value="savemail">';
-print '<table class="border centpercent"><tr><td class="titlefieldcreate"><label for="VEREINE_MAIL_FROM">'.$langs->trans('VereineMailFrom').'</label></td>';
+print '<table class="border centpercent"><tr><td class="titlefieldcreate"><label for="VEREINE_MAIL_FROM_NAME">'.$langs->trans('VereineMailFromName').'</label></td>';
+print '<td><input type="text" id="VEREINE_MAIL_FROM_NAME" name="VEREINE_MAIL_FROM_NAME" class="minwidth300" maxlength="100" value="'.dol_escape_htmltag(getDolGlobalString(VereineMail::CONST_FROM_NAME)).'"';
+print ' placeholder="'.dol_escape_htmltag((string) $mysoc->name).'">';
+print '<div class="opacitymedium small">'.$langs->trans('VereineMailFromNameHelp').'</div></td></tr>';
+print '<tr><td><label for="VEREINE_MAIL_FROM">'.$langs->trans('VereineMailFrom').'</label></td>';
 print '<td><input type="email" id="VEREINE_MAIL_FROM" name="VEREINE_MAIL_FROM" class="minwidth300" maxlength="128" value="'.dol_escape_htmltag(getDolGlobalString(VereineMail::CONST_FROM)).'"';
 print ' placeholder="'.dol_escape_htmltag(getDolGlobalString('MAIN_MAIL_EMAIL_FROM')).'">';
-print '<div class="opacitymedium small">'.$langs->trans('VereineMailFromHelp', dol_escape_htmltag(VereineMail::sender())).'</div></td></tr></table>';
+print '<div class="opacitymedium small">'.$langs->trans('VereineMailFromHelp', dol_escape_htmltag(VereineMail::from())).'</div></td></tr></table>';
 print '<div class="center"><input type="submit" class="button button-save" value="'.dol_escape_htmltag($langs->trans('Save')).'"></div>';
 print '</form>';
 print '<form method="POST" action="'.$_SERVER['PHP_SELF'].'#vereinemail" name="vereinetestmail" class="center paddingtop">';

@@ -393,7 +393,7 @@ class VereineFeeMail
 	 */
 	private function note($invoice, $to, $subject, $file, $langs, $user)
 	{
-		$from = VereineMail::sender();
+		$from = VereineMail::from();
 		$invoice->sendtoid = array();
 		$invoice->actiontypecode = 'AC_OTH_AUTO';
 		$invoice->actionmsg2 = $langs->transnoentities('MailSentByTo', $from, $to);

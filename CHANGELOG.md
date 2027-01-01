@@ -7,6 +7,19 @@ Vorabversionen. Der Abschnitt einer Version ist der Text ihres GitHub-Releases.
 
 ## [Unreleased]
 
+## [1.11.1] - 2027-01-01
+
+E-Mails des Moduls zeigen einen Absendernamen, der sich einstellen lässt.
+
+### Neu
+
+- Einstellungen: Feld *Absendername* für die E-Mails des Moduls. Leer steht der Name des Vereins dort (#304).
+
+### Behoben
+
+- E-Mails: Beitragsrechnungen, Einladungen, Protokolle und Umlaufbeschlüsse kommen mit einem Namen vor der
+  Adresse an, wie Dolibarrs eigene E-Mails. Bisher stand dort nur die Adresse (#304).
+
 ## [1.11.0] - 2027-01-01
 
 Mitgliedschaften verlängern sich auf Wunsch von selbst: nächster Zeitraum, offene Rechnung und Versand als PDF.
@@ -2420,7 +2433,8 @@ Erste Vorabversion: das Fundament, auf dem jede spätere Version aufbaut.
 - Release-Werkzeuge: Pakete werden lokal gebaut und veröffentlicht und von GitHub
   gegen den getaggten Commit erneut geprüft.
 
-[Unreleased]: https://github.com/Tabsi1998/dolibarr-vereine/compare/v1.11.0...HEAD
+[Unreleased]: https://github.com/Tabsi1998/dolibarr-vereine/compare/v1.11.1...HEAD
+[1.11.1]: https://github.com/Tabsi1998/dolibarr-vereine/releases/tag/v1.11.1
 [1.11.0]: https://github.com/Tabsi1998/dolibarr-vereine/releases/tag/v1.11.0
 [1.10.2]: https://github.com/Tabsi1998/dolibarr-vereine/releases/tag/v1.10.2
 [1.10.1]: https://github.com/Tabsi1998/dolibarr-vereine/releases/tag/v1.10.1

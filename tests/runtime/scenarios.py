@@ -5671,22 +5671,30 @@ def mailsending(stack: Stack) -> str:
     page_ok(browser.submit(page.form(name="vereinemeetingresend")), "send the failed invitations again")
     proof = stack.sql(f"SELECT sent_at IS NOT NULL, attempts, error IS NULL FROM llx_vereine_meeting_invitation WHERE fk_meeting = {meeting} AND channel = 'email'")
     messages = mail.messages()
-    senders = {message.get("From", {}).get("Address") for message in messages}
-    expect(proof and all(row == ["1", "2", "1"] for row in proof) and len(messages) == len(proof) and senders == {"office@runtime-verein.test"},
+    association = stack.const("MAIN_INFO_SOCIETE_NOM")
+    senders = {(message.get("From", {}).get("Name"), message.get("From", {}).get("Address")) for message in messages}
+    expect(association and proof and all(row == ["1", "2", "1"] for row in proof) and len(messages) == len(proof)
+           and senders == {(association, "office@runtime-verein.test")},
            f"after sending again: proof {proof}, {len(messages)} e-mails from {senders}")
     page = page_ok(browser.get(f"{base}?id={meeting}"), "the meeting after sending again")
     expect('data-invitations-failed=' not in page.text and 'data-attempts="2"' in page.text, "the meeting still reports failed invitations")
+
+    # A name of its own replaces the name of the association; what could break the address is dropped.
+    page_ok(browser.submit(page_ok(browser.get(setup), "setup").form(name="vereinemail"), {"VEREINE_MAIL_FROM_NAME": "Büro, Runtime"}), "the name of the sender")
+    expect(stack.const("VEREINE_MAIL_FROM_NAME") == "Büro Runtime" and stack.const("VEREINE_MAIL_FROM") == "office@runtime-verein.test",
+           f"the name of the sender was not stored: {stack.const('VEREINE_MAIL_FROM_NAME')!r}")
+    expect("Büro Runtime <office@runtime-verein.test>" in html.unescape(page_ok(browser.get(setup), "setup").text), "the setup does not show the sender as it is sent")
 
     # A test e-mail tells at once whether sending works.
     stack.sql("UPDATE llx_user SET email = 'admin@runtime-verein.test' WHERE login = 'admin'")
     mail.clear()
     page_ok(browser.submit(page_ok(browser.get(setup), "setup").form(name="vereinetestmail")), "send the test e-mail")
     test = mail.messages()
-    expect(len(test) == 1 and test[0].get("From", {}).get("Address") == "office@runtime-verein.test"
+    expect(len(test) == 1 and test[0].get("From", {}).get("Address") == "office@runtime-verein.test" and test[0]["From"].get("Name") == "Büro Runtime"
            and any(to.get("Address") == "admin@runtime-verein.test" for to in test[0].get("To", [])),
            f"the test e-mail: {[(m.get('From'), m.get('To')) for m in test]}")
     return ("mail server out of reach: nobody invited, said in plain words without escaped line breaks; a sender that is no address refused, "
-            "the own sender stored; failed invitations sent again with it, proof counts two attempts; test e-mail from the own sender")
+            "the own sender stored; failed invitations sent again with it, proof counts two attempts; the name of the association in front, then a name of its own; test e-mail from the own sender")
 def itemkinds(stack: Stack) -> str:
     """Kinds of agenda items: most items are reports and discussions, votes only on decisions, the invitation read before it goes out."""
     browser = stack.browser()

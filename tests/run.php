@@ -1374,6 +1374,10 @@ same("Error [120]: Ran into problems sending Mail.\nResponse: 553 5.7.1 <noreply
 	VereineMailRules::readable($refused), 'escaped line breaks become real ones, empty lines fall away');
 expect(VereineMailRules::validSender('office@lionsquad.at') && !VereineMailRules::validSender('office') && !VereineMailRules::validSender('Office <office@lionsquad.at>'),
 	'a sender is a plain address');
+same('THE LION SQUAD - eSPORTS <office@lionsquad.at>', VereineMailRules::named('THE LION SQUAD - eSPORTS', 'office@lionsquad.at'), 'the recipient sees the name of the association');
+same('Sportverein Söll Tirol <a@verein.at>', VereineMailRules::named(' Sportverein "Söll", <Tirol>'."\r\n", ' a@verein.at '), 'nothing in a name can end the address or start a header');
+same('a@verein.at', VereineMailRules::named(' ', 'a@verein.at'), 'without a name the address alone');
+same('Büro <a@verein.at>', VereineMailRules::named('Verein', 'Büro <a@verein.at>'), 'a sender that has a name keeps it');
 
 // ------------------------------------------------------------------- openapi
 
