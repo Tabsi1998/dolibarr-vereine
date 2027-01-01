@@ -40,6 +40,8 @@
  * php fixtures.php discountmembers  a child, two students and an honorary member for the discounts
  * php fixtures.php audit  a bank with bookings, a supplier invoice of an officer and an auditor with own login (RT_YEAR, RT_AUDITOR_PASSWORD)
  * php fixtures.php account  a paid invoice over two areas, part of the officer's invoice paid, a cash box with a transfer, an open invoice (RT_YEAR)
+ * php fixtures.php feeautomembers  members for the automatic renewal: one to renew, one without address, one with arrears, a new one, one who left
+ * php fixtures.php runfeeauto  the scheduled job that renews memberships
  * php fixtures.php migratelog  earlier log entries become Dolibarr events, as enabling the module does
  *
  * Prints one JSON object. Passwords and API keys come from the environment only.
@@ -1880,6 +1882,66 @@ if ($stage === 'inventory') {
 	exit(0);
 }
 
+// Members for the automatic renewal (#302), each with an own third party.
+if ($stage === 'feeautomembers') {
+	require_once DOL_DOCUMENT_ROOT.'/adherents/class/adherent.class.php';
+	require_once DOL_DOCUMENT_ROOT.'/societe/class/societe.class.php';
+	$midnight = dol_mktime(0, 0, 0, (int) dol_print_date(dol_now(), '%m'), (int) dol_print_date(dol_now(), '%d'), (int) dol_print_date(dol_now(), '%Y'));
+	$yesterday = dol_time_plus_duree($midnight, -1, 'd');
+	$people = array(
+		'renew' => array('Vera', 'Verlaengert', 'vera@runtime-verein.test', $yesterday, 0),
+		'noaddress' => array('Oskar', 'Ohnemail', '', $yesterday, 0),
+		'backlog' => array('Rita', 'Rueckstand', 'rita@runtime-verein.test', dol_mktime(0, 0, 0, 12, 31, (int) dol_print_date(dol_now(), '%Y') - 3), 0),
+		'first' => array('Nils', 'Neuling', 'nils@runtime-verein.test', 0, 0),
+		'left' => array('Lea', 'Gegangen', 'lea@runtime-verein.test', $yesterday, $yesterday),
+	);
+	$members = array();
+	foreach ($people as $key => $data) {
+		$member = new Adherent($db);
+		$member->typeid = (int) rt_value($db, "SELECT rowid FROM ".MAIN_DB_PREFIX."adherent_type WHERE libelle = 'Beitragspflichtig'");
+		$member->morphy = 'phy';
+		$member->firstname = $data[0];
+		$member->lastname = $data[1];
+		$member->email = $data[2];
+		$member->country_id = (int) rt_value($db, "SELECT rowid FROM ".MAIN_DB_PREFIX."c_country WHERE code = 'AT'");
+		$member->public = 0;
+		if ($member->create($admin) <= 0 || $member->validate($admin) <= 0) {
+			rt_fail('member '.$data[0].': '.$member->error.' '.implode(' | ', (array) $member->errors));
+		}
+		$member->fetch($member->id);
+		$partner = new Societe($db);
+		if ((int) $member->fk_soc <= 0 && $partner->create_from_member($member) <= 0) {
+			rt_fail('third party of '.$data[0].': '.$partner->error);
+		}
+		if ($data[3] > 0) {
+			$member->fetch($member->id);
+			if ($member->subscription(dol_time_plus_duree($data[3], -30, 'd'), 10, 0, '', '', '', '', '', $data[3]) <= 0) {
+				rt_fail('period of '.$data[0].': '.$member->error);
+			}
+		}
+		if ($data[4] > 0) {
+			$day = dol_print_date($data[4], '%Y-%m-%d');
+			$sql = "INSERT INTO ".MAIN_DB_PREFIX."vereine_member_exit (entity, fk_adherent, reason, notice_day, last_day, status, datec)";
+			$sql .= " VALUES (1, ".((int) $member->id).", 'resignation', '".$day."', '".$day."', 'planned', '".$db->idate(dol_now())."')";
+			if (!$db->query($sql)) {
+				rt_fail('exit of '.$data[0].': '.$db->lasterror());
+			}
+		}
+		$members[$key] = (int) $member->id;
+	}
+	print json_encode(array('members' => $members))."\n";
+	exit(0);
+}
+
+// The scheduled job that renews memberships, as Dolibarr's cron runs it.
+if ($stage === 'runfeeauto') {
+	dol_include_once('/vereine/class/vereinefeeauto.class.php');
+	$feeAuto = new VereineFeeAuto($db);
+	$failed = $feeAuto->runDue();
+	print json_encode(array('failed' => $failed, 'output' => $feeAuto->output, 'error' => $feeAuto->error))."\n";
+	exit(0);
+}
+
 // The scheduled job for late loans, as Dolibarr's cron runs it.
 if ($stage === 'runloans') {
 	dol_include_once('/vereine/class/vereineloans.class.php');
@@ -2032,4 +2094,4 @@ if ($stage === 'statutedir') {
 	exit(0);
 }
 
-rt_fail('unknown stage "'.$stage.'", use base, rights, readmembers, members, cardmember, invoicing, turnover, cashpayments, website, onlinepayment, websiteinvoices, websitechange, websiteflip, webhook, webhookchanges, webhookdown, feerunmember, payinvoice, discountmembers, familymembers, familychild, exitmembers, runexits, sepamembers, applicationuser, agenda, reportpeople, groupuser, mailing, resiliate, guardian, apiclient, memberextra, overpaid, donors, donorsmore, erasuremember, mahnwesen, arrearmembers, arrearevent, arrearstale, honourmembers, inventory, runloans, signedcopy, signedrun, ballotconfirm, vatline, portalmember, statutedir, partnersite or reset');
+rt_fail('unknown stage "'.$stage.'", use base, rights, readmembers, members, cardmember, invoicing, turnover, cashpayments, website, onlinepayment, websiteinvoices, websitechange, websiteflip, webhook, webhookchanges, webhookdown, feerunmember, payinvoice, discountmembers, familymembers, familychild, exitmembers, runexits, sepamembers, applicationuser, agenda, reportpeople, groupuser, mailing, resiliate, guardian, apiclient, memberextra, overpaid, donors, donorsmore, erasuremember, mahnwesen, arrearmembers, arrearevent, arrearstale, honourmembers, inventory, runloans, feeautomembers, runfeeauto, signedcopy, signedrun, ballotconfirm, vatline, portalmember, statutedir, partnersite or reset');

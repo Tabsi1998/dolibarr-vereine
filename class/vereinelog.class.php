@@ -41,6 +41,8 @@ class VereineLog
 	const FEE_ERROR = 'fee_error';
 	const FEE_PERIOD = 'fee_period';
 	const FEE_DIRECT_DEBIT = 'fee_direct_debit';
+	const FEE_MAIL = 'fee_mail';
+	const FEE_MAIL_ERROR = 'fee_mail_error';
 	const EXIT_PLANNED = 'exit_planned';
 	const EXIT_DONE = 'exit_done';
 	const WEBSITE_PROFILE = 'website_profile';

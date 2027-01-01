@@ -47,6 +47,7 @@ require_once $root.'/class/vereinecashregister.class.php';
 require_once $root.'/class/vereinemembersummary.class.php';
 require_once $root.'/class/vereinewebsiteevents.class.php';
 require_once $root.'/class/vereinefeerules.class.php';
+require_once $root.'/class/vereinefeeautorules.class.php';
 require_once $root.'/class/vereinefeediscounts.class.php';
 require_once $root.'/class/vereinefeefamilies.class.php';
 require_once $root.'/class/vereineexitrules.class.php';
@@ -567,6 +568,26 @@ same(array('cause', 'context', 'element', 'id', 'member_id', 'occurred_at'), $ev
 
 // ---------------------------------------------------------------- fee rules
 
+// Automatic renewal (#302): the due day and what stays for a person.
+$auto = 'VereineFeeAutoRules';
+same(array('2027-03-31', '2028-02-29', '2027-02-28', '2027-04-14', '2028-03-31'), array(
+	$auto::dueDay('date', 30, 3, 31, '2027-01-01', '2027-01-01'),
+	$auto::dueDay('date', 30, 2, 29, '2028-01-01', '2028-01-01'),
+	$auto::dueDay('date', 30, 2, 29, '2027-01-01', '2027-01-01'),
+	$auto::dueDay('date', 30, 3, 31, '2027-03-31', '2027-01-01'),
+	$auto::dueDay('date', 30, 3, 31, '2027-12-20', '2028-01-01'),
+), 'a fixed due day: in the year of the period, the last day of a short month, never less than 14 days away');
+same(array('2027-01-31', '', ''), array(
+	$auto::dueDay('days', 30, 0, 0, '2027-01-01', '2027-01-01'),
+	$auto::dueDay('partner', 30, 3, 31, '2027-01-01', '2027-01-01'),
+	$auto::dueDay('days', 0, 3, 31, '2027-01-01', '2027-01-01'),
+), 'days after the invoice; the payment terms of the third party without a rule or with a broken one');
+same(array(array(), array('VereineFeeAutoErrorDue'), array('VereineFeeAutoErrorDays'), array('VereineFeeAutoErrorDays'), array('VereineFeeAutoErrorDate')), array(
+	$auto::validateDue('date', '', 2, 29), $auto::validateDue('never', 1, 1, 1), $auto::validateDue('days', '366', 1, 1), $auto::validateDue('days', 'x', 1, 1), $auto::validateDue('date', '', 2, 30),
+), 'refused due days');
+same(array('renew', 'first_fee', 'backlog', 'no_partner'), array(
+	$auto::classify('ready', '2026-12-31', 1), $auto::classify('ready', '', 1), $auto::classify('ready', '2024-12-31', 2), $auto::classify('no_partner', '2026-12-31', 1),
+), 'only one open period after a paid one is renewed automatically');
 $calendarYear = array('amount' => 60, 'duration_value' => 1, 'duration_unit' => 'y', 'start_month' => 1, 'prorated' => true, 'admission_fee' => 20);
 $fee = VereineFeeRules::nextFee($calendarYear, '2026-03-15', '');
 same(array('start' => '2026-03-15', 'end' => '2026-12-31', 'amount' => 50.0, 'admission_fee' => 20.0, 'oneoff_label' => '', 'oneoff_fee' => 0.0, 'total' => 70.0, 'reason' => 'prorated', 'months' => 10, 'period_months' => 12,
@@ -1856,7 +1877,7 @@ $prefixes = array(
 	'VereinePartnerPreview' => array('', 'Create', 'Attributes', 'Copy', 'Orphans'),
 	'VereinePartnerMatch_' => array(VereinePartnerRules::MATCH_EMAIL, VereinePartnerRules::MATCH_NAME_ZIP),
 	'VereineField_' => array('email', 'address', 'zip', 'town'),
-	'VereineLog_' => array('partner_created', 'partner_linked', 'partner_suggested', 'partner_attributes', 'partner_updated', 'partner_error', 'partner_unlinked', 'fee_invoice', 'fee_run', 'fee_error', 'fee_period', 'fee_direct_debit', 'exit_planned', 'exit_done', 'exit_cancelled', 'exit_error', 'consent_given', 'consent_withdrawn', 'application_received', 'function_start', 'function_end', 'function_reported', 'function_report_pdf', 'function_group_add', 'function_group_remove', 'statute_rules', 'authority_letter', 'authority_letter_filed', 'statute_text', 'statute_version', 'meeting_created', 'meeting_invited', 'meeting_status', 'meeting_attendance', 'meeting_vote', 'signature_rules', 'signature_started', 'signature_signed', 'signature_done', 'minutes_final', 'minutes_sent', 'resolution_added', 'resolution_saved', 'resolution_task', 'resolution_task_done', 'circular_started', 'circular_vote', 'circular_reminded', 'circular_decided', 'circular_cancelled', 'meeting_document', 'qes_setup', 'qes_signed', 'tax_profile_set', 'audit_saved', 'audit_checked', 'audit_report', 'account_saved', 'account_pdf', 'account_assigned', 'application_pdf', 'consent_form', 'consent_scan', 'application_decided', 'duty_saved', 'duty_removed', 'duty_planned', 'duty_handover', 'duty_done', 'event_template', 'event_created', 'event_task', 'event_task_done', 'event_status', 'event_report', 'shift_saved', 'shift_signup', 'shift_done', 'hook_target', 'hook_rotated', 'hook_retry', 'identity_invite', 'identity_linked', 'identity_revoked', 'volunteer_recorded', 'volunteer_removed', 'volunteer_payout', 'volunteer_paid', 'overpayment_assigned', 'donation_setup', 'donation_donor', 'donation_szr', 'donation_report', 'donation_protocol', 'setup_guide', 'application_field', 'archive', 'disclosure', 'erasure', 'erasure_hold', 'erasure_setup', 'arrear', 'channel', 'social_setup', 'social_linked', 'social_unlinked', 'honour', 'loan', 'loan_returned', 'loan_reminded', 'publication', 'meeting_response', 'motion', 'profile', 'ballot', 'ballot_vote', 'portal', 'participation', 'partner_image', 'meeting_changed'),
+	'VereineLog_' => array('partner_created', 'partner_linked', 'partner_suggested', 'partner_attributes', 'partner_updated', 'partner_error', 'partner_unlinked', 'fee_invoice', 'fee_run', 'fee_error', 'fee_period', 'fee_direct_debit', 'fee_mail', 'fee_mail_error', 'exit_planned', 'exit_done', 'exit_cancelled', 'exit_error', 'consent_given', 'consent_withdrawn', 'application_received', 'function_start', 'function_end', 'function_reported', 'function_report_pdf', 'function_group_add', 'function_group_remove', 'statute_rules', 'authority_letter', 'authority_letter_filed', 'statute_text', 'statute_version', 'meeting_created', 'meeting_invited', 'meeting_status', 'meeting_attendance', 'meeting_vote', 'signature_rules', 'signature_started', 'signature_signed', 'signature_done', 'minutes_final', 'minutes_sent', 'resolution_added', 'resolution_saved', 'resolution_task', 'resolution_task_done', 'circular_started', 'circular_vote', 'circular_reminded', 'circular_decided', 'circular_cancelled', 'meeting_document', 'qes_setup', 'qes_signed', 'tax_profile_set', 'audit_saved', 'audit_checked', 'audit_report', 'account_saved', 'account_pdf', 'account_assigned', 'application_pdf', 'consent_form', 'consent_scan', 'application_decided', 'duty_saved', 'duty_removed', 'duty_planned', 'duty_handover', 'duty_done', 'event_template', 'event_created', 'event_task', 'event_task_done', 'event_status', 'event_report', 'shift_saved', 'shift_signup', 'shift_done', 'hook_target', 'hook_rotated', 'hook_retry', 'identity_invite', 'identity_linked', 'identity_revoked', 'volunteer_recorded', 'volunteer_removed', 'volunteer_payout', 'volunteer_paid', 'overpayment_assigned', 'donation_setup', 'donation_donor', 'donation_szr', 'donation_report', 'donation_protocol', 'setup_guide', 'application_field', 'archive', 'disclosure', 'erasure', 'erasure_hold', 'erasure_setup', 'arrear', 'channel', 'social_setup', 'social_linked', 'social_unlinked', 'honour', 'loan', 'loan_returned', 'loan_reminded', 'publication', 'meeting_response', 'motion', 'profile', 'ballot', 'ballot_vote', 'portal', 'participation', 'partner_image', 'meeting_changed'),
 	'VereineDutyState_' => array('overdue', 'due', 'ahead', 'done'),
 	'VereineEventState_' => array('overdue', 'due', 'ahead', 'done'),
 	'VereineEventPhase_' => VereineEventRules::PHASES,
@@ -2034,6 +2055,9 @@ $prefixes = array(
 	'VereineFeeRunStatus_' => array('ready', 'no_partner', 'no_payer', 'no_amount', 'no_start'),
 	'VereineFeeRunSkip_' => array('earlier_period', 'no_partner', 'no_payer', 'no_amount', 'no_start'),
 	'VereineFamilyMode_' => array('none', 'percent', 'cap'),
+	'VereineFeeDue_' => VereineFeeAutoRules::DUES,
+	'VereineFeeAutoWhy_' => array('first_fee', 'backlog', 'no_partner', 'no_payer', 'no_amount', 'no_start'),
+	'VereineFeeMailState_' => array('pending', 'sending', 'sent', 'failed', 'no_address', 'obsolete'),
 	'VereineExitReason_' => VereineExitRules::REASONS,
 	'VereineExitAt_' => VereineExitRules::ATS,
 	'VereineExitRuleText_' => VereineExitRules::ATS,

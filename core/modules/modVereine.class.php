@@ -52,7 +52,7 @@ class modVereine extends DolibarrModules
 		$this->descriptionlong = 'ModuleVereineDescLong';
 		$this->editor_name = 'IT-Tabelander';
 		$this->editor_url = 'https://it.tabelander.co.at';
-		$this->version = '1.10.2';
+		$this->version = '1.11.0';
 		$this->const_name = 'MAIN_MODULE_'.strtoupper($this->name);
 		$this->picto = 'fa-landmark';
 
@@ -173,6 +173,21 @@ class modVereine extends DolibarrModules
 				'status' => 1,
 				'test' => 'isModEnabled("vereine")',
 				'priority' => 60,
+			),
+			// Memberships whose paid period is over (#302); does nothing until it is switched on in the fee setup.
+			3 => array(
+				'label' => 'VereineCronFees',
+				'jobtype' => 'method',
+				'class' => '/vereine/class/vereinefeeauto.class.php',
+				'objectname' => 'VereineFeeAuto',
+				'method' => 'runDue',
+				'parameters' => '',
+				'comment' => 'VereineCronFeesHelp',
+				'frequency' => 1,
+				'unitfrequency' => 86400,
+				'status' => 1,
+				'test' => 'isModEnabled("vereine")',
+				'priority' => 55,
 			),
 		);
 

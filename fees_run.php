@@ -94,6 +94,7 @@ if (!VereineFeeRules::isDate($dueUntil)) {
 }
 
 $feeRun = new VereineFeeRun($db);
+$feeMail = new VereineFeeMail($db);
 $result = null;
 
 
@@ -101,6 +102,15 @@ $result = null;
  * Actions
  */
 
+if ($action === 'sendagain') {
+	if (!$mayRun || !VereineFeeMail::maySend($user)) {
+		accessforbidden($langs->trans('VereineFeeRunNoRight'));
+	}
+	$state = $feeMail->send(GETPOSTINT('invoice'), $user);
+	setEventMessages($langs->trans('VereineFeeMailState').': '.$langs->trans('VereineFeeMailState_'.($state !== '' ? $state : VereineFeeMail::OBSOLETE)), null, $state === VereineFeeMail::SENT ? 'mesgs' : 'warnings');
+	header('Location: '.$_SERVER['PHP_SELF']);
+	exit;
+}
 if ($action === 'run') {
 	if (!$mayRun) {
 		accessforbidden($langs->trans('VereineFeeRunNoRight'));
@@ -111,6 +121,7 @@ if ($action === 'run') {
 			$keys[] = (string) $key;
 		}
 	}
+	$feeRun->queueMail = GETPOSTINT('sendmail') === 1 && VereineFeeMail::maySend($user);
 	$result = $feeRun->run($dueUntil, $typeId, $keys, GETPOSTINT('createpartners') === 1 && $mayCreatePartners, $user, GETPOSTINT('directdebit') === 1);
 	if ($result['created']) {
 		$total = 0.0;
@@ -118,6 +129,16 @@ if ($action === 'run') {
 			$total += $created['fee']['total'];
 		}
 		setEventMessages($langs->trans('VereineFeeRunCreated', count($result['created']), price($total, 0, $langs, 1, -1, -1, $conf->currency)), null, 'mesgs');
+		if ($feeRun->queueMail) {
+			$sent = 0;
+			$invoiceIds = array_unique(array_filter(array_column($result['created'], 'invoice_id')));
+			foreach ($invoiceIds as $invoiceId) {
+				$sent += $feeMail->send($invoiceId, $user) === VereineFeeMail::SENT ? 1 : 0;
+			}
+			if ($invoiceIds) {
+				setEventMessages($langs->trans('VereineFeeRunSent', $sent, count($invoiceIds)), null, $sent === count($invoiceIds) ? 'mesgs' : 'warnings');
+			}
+		}
 	} else {
 		setEventMessages($langs->trans('VereineFeeRunNothingCreated'), null, 'warnings');
 	}
@@ -284,6 +305,14 @@ if ($rows) {
 		if (VereineSepaStore::enabled()) {
 			print '<input type="checkbox" id="directdebit" name="directdebit" value="1" checked> <label for="directdebit">'.$langs->trans('VereineSepaRequestOption').'</label><br>';
 		}
+		if (VereineFeeMail::maySend($user)) {
+			// Checked once the association chose its e-mail template: then sending is what it wants.
+			print '<input type="checkbox" id="sendmail" name="sendmail" value="1"'.(VereineFeeMail::setting()['template'] > 0 ? ' checked' : '').'> <label for="sendmail">'.$langs->trans('VereineFeeRunSendMail').'</label><br>';
+		}
+		$dueDay = VereineFeeMail::dueDay(min(array_map(function ($row) use ($today) {
+			return $row['fee'] ? $row['fee']['start'] : $today;
+		}, $rows)));
+		print '<span class="opacitymedium" data-fee-due="'.$dueDay.'">'.($dueDay !== '' ? $langs->trans('VereineFeeRunDueDay', vereineFormatDay($dueDay)) : $langs->trans('VereineFeeRunDuePartner')).'</span><br>';
 		print '<div class="center"><input type="submit" class="button" value="'.dol_escape_htmltag($langs->transnoentitiesnoconv('VereineFeeRunCreate')).'"></div>';
 	} else {
 		print '<div class="warning">'.$langs->trans('VereineFeeRunNoRight').'</div>';
@@ -295,10 +324,11 @@ print load_fiche_titre($langs->trans('VereineFeeRunRecent'), '', '');
 print '<span class="opacitymedium small">'.$langs->trans('VereineFeeRunRecentHelp').'</span>';
 print '<table class="noborder centpercent" data-fee-recent="1">';
 print '<tr class="liste_titre"><td>'.$langs->trans('Ref').'</td><td>'.$langs->trans('Member').'</td><td>'.$langs->trans('VereineFeeRunPeriod').'</td>';
-print '<td class="right">'.$langs->trans('AmountTTC').'</td><td>'.$langs->trans('Status').'</td></tr>';
+print '<td class="right">'.$langs->trans('AmountTTC').'</td><td>'.$langs->trans('Status').'</td><td>'.$langs->trans('VereineFeeMailState').'</td></tr>';
 $recent = $feeRun->recentFeeInvoices(30);
+$mailStates = $feeMail->states(array_column($recent, 'id'));
 if (!$recent) {
-	print '<tr class="oddeven"><td colspan="5"><span class="opacitymedium">'.$langs->trans('None').'</span></td></tr>';
+	print '<tr class="oddeven"><td colspan="6"><span class="opacitymedium">'.$langs->trans('None').'</span></td></tr>';
 }
 foreach ($recent as $invoice) {
 	print '<tr class="oddeven" data-fee-invoice="'.dol_escape_htmltag($invoice['ref']).'" data-status="'.$invoice['status'].'">';
@@ -306,7 +336,21 @@ foreach ($recent as $invoice) {
 	print '<td><a href="'.DOL_URL_ROOT.'/adherents/card.php?rowid='.((int) $invoice['member_id']).'">'.dol_escape_htmltag($invoice['name']).'</a></td>';
 	print '<td class="nowraponall">'.vereineFormatDay($invoice['start']).' - '.vereineFormatDay($invoice['end']).'</td>';
 	print '<td class="right nowraponall">'.price($invoice['total'], 0, $langs, 1, -1, -1, $conf->currency).'</td>';
-	print '<td>'.$langs->trans('VereineInvoiceStatus_'.$invoice['status']).'</td></tr>';
+	print '<td>'.$langs->trans('VereineInvoiceStatus_'.$invoice['status']).'</td>';
+	$mailState = isset($mailStates[$invoice['id']]) ? $mailStates[$invoice['id']] : array('status' => '', 'sent_on' => '', 'error' => '');
+	print '<td data-fee-mail="'.$mailState['status'].'">';
+	if ($mailState['status'] !== '') {
+		$wrong = in_array($mailState['status'], array(VereineFeeMail::FAILED, VereineFeeMail::SENDING, VereineFeeMail::NO_ADDRESS), true);
+		print '<span'.($wrong ? ' class="warning"' : '').' title="'.dol_escape_htmltag($mailState['error']).'">'.$langs->trans('VereineFeeMailState_'.$mailState['status']).'</span>';
+		print $mailState['sent_on'] !== '' ? ' '.vereineFormatDay($mailState['sent_on']) : '';
+		if ($mayRun && VereineFeeMail::maySend($user) && in_array($mailState['status'], array(VereineFeeMail::FAILED, VereineFeeMail::NO_ADDRESS), true)) {
+			print ' <form method="POST" action="'.$_SERVER['PHP_SELF'].'" name="vereinefeemail'.((int) $invoice['id']).'" class="inline-block">';
+			print '<input type="hidden" name="token" value="'.newToken().'"><input type="hidden" name="action" value="sendagain">';
+			print '<input type="hidden" name="invoice" value="'.((int) $invoice['id']).'">';
+			print '<input type="submit" class="button smallpaddingimp" value="'.dol_escape_htmltag($langs->transnoentitiesnoconv('VereineFeeMailAgain')).'"></form>';
+		}
+	}
+	print '</td></tr>';
 }
 print '</table>';
 

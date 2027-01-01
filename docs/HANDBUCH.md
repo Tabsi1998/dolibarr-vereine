@@ -93,6 +93,18 @@ Meldungen, Wahlen, Anträge, Unterschriften und Rückstände, das Dringendste zu
   Zusatz im Eintrittsjahr, etwa ein T-Shirt, bekommt sein eigenes Produkt unter *Einmaliger Zusatz:
   Leistung*. So trägt seine Rechnungszeile dessen Steuerprofil und Umsatzsteuer, nicht die des
   Beitrags. Bleibt das Feld leer, gilt die Beitragsleistung.
+- **Beiträge automatisch verlängern**: einschalten unter *Einstellungen > Beiträge > Automatisch
+  verlängern*. Einmal am Tag bekommt dann jedes Mitglied, dessen letzter Zeitraum abgelaufen ist, den
+  nächsten Zeitraum und eine offene Rechnung als PDF per E-Mail. Dort stellt ihr auch die Fälligkeit
+  ein (Zahlungsbedingungen des Geschäftspartners, Tage oder ein fester Tag wie der 31. März), die
+  Dolibarr-Vorlage für die E-Mail und die Adresse für den Bericht. Fälligkeit und Vorlage gelten auch
+  für den Beitragslauf von Hand.
+  Beim ersten Mal erstellt ihr die offenen Beiträge am besten selbst im *Beitragslauf* und schaltet
+  danach die Automatik ein. Bei euch bleiben der erste Beitrag neuer Mitglieder, mehrere offene
+  Zeiträume und Mitglieder ohne Geschäftspartner oder Betrag. Der Bericht nennt sie.
+  Jede Rechnung geht höchstens einmal hinaus. Was aus der E-Mail wurde, steht im Beitragslauf unter
+  *Zuletzt erstellt*, mit *Nochmals verschicken*, wenn es nicht geklappt hat. Steht dort „unklar“, ist der Versand abgebrochen: an der Rechnung nachsehen und
+  bei Bedarf dort mit *E-Mail senden* verschicken. Dolibarrs Modul *Geplante Aufträge* muss an sein.
 - **Mahnungen**: macht das Modul *Mahnwesen*, wenn ihr es nutzt. Erreicht ein Beitrag dort die
   letzte Stufe „Mitgliedschaft prüfen“, erscheint er beim Anlegen der nächsten Vorstandssitzung als
   Vorschlag für die Tagesordnung. Ausgeschlossen wird niemand automatisch.

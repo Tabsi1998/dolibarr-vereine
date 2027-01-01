@@ -7,6 +7,27 @@ Vorabversionen. Der Abschnitt einer Version ist der Text ihres GitHub-Releases.
 
 ## [Unreleased]
 
+## [1.11.0] - 2027-01-01
+
+Mitgliedschaften verlängern sich auf Wunsch von selbst: nächster Zeitraum, offene Rechnung und Versand als PDF.
+
+Nach dem Update das Modul einmal aus- und wieder einschalten. Die Automatik ist danach noch aus. Einschalten und einstellen unter *Einstellungen → Beiträge → Automatisch verlängern*. Die schon offenen Beiträge am besten vorher selbst im Beitragslauf erstellen.
+
+### Neu
+
+- Beiträge: *Mitgliedschaften automatisch verlängern*. Einmal am Tag bekommen Mitglieder, deren letzter
+  Beitragszeitraum abgelaufen ist, den nächsten Zeitraum und eine offene Rechnung. Der erste Beitrag neuer
+  Mitglieder, mehrere offene Zeiträume und unvollständige Daten bleiben beim Verein (#302).
+- Beiträge: Rechnungen gehen als PDF per E-Mail an den Zahler, mit einer eigenen Dolibarr-Vorlage oder dem Text
+  des Moduls. Jede Rechnung geht höchstens einmal hinaus. Fehlgeschlagene werden bis zu drei Mal versucht.
+  Auch der Beitragslauf von Hand kann gleich verschicken und zeigt, was aus den E-Mails wurde (#302).
+- Beiträge: eigene Fälligkeit für Beitragsrechnungen, nach Tagen oder an einem festen Tag wie dem 31. März (#302).
+- Bericht an den Verein, wenn etwas verlängert wurde oder jemand nachsehen muss (#302).
+
+### Behoben
+
+- Beitragslauf: Zwei Läufe zur selben Zeit können denselben Zeitraum nicht mehr doppelt verrechnen (#302).
+
 ## [1.10.2] - 2026-12-16
 
 Sicherheits-Fix: Rechteprüfung bei signierten Dokumenten. Dringend empfohlenes Update.
@@ -2399,7 +2420,8 @@ Erste Vorabversion: das Fundament, auf dem jede spätere Version aufbaut.
 - Release-Werkzeuge: Pakete werden lokal gebaut und veröffentlicht und von GitHub
   gegen den getaggten Commit erneut geprüft.
 
-[Unreleased]: https://github.com/Tabsi1998/dolibarr-vereine/compare/v1.10.2...HEAD
+[Unreleased]: https://github.com/Tabsi1998/dolibarr-vereine/compare/v1.11.0...HEAD
+[1.11.0]: https://github.com/Tabsi1998/dolibarr-vereine/releases/tag/v1.11.0
 [1.10.2]: https://github.com/Tabsi1998/dolibarr-vereine/releases/tag/v1.10.2
 [1.10.1]: https://github.com/Tabsi1998/dolibarr-vereine/releases/tag/v1.10.1
 [1.10.0]: https://github.com/Tabsi1998/dolibarr-vereine/releases/tag/v1.10.0

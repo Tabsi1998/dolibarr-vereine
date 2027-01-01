@@ -72,6 +72,8 @@ und bringt eine REST-API für die Vereinswebsite mit.
   Änderung. Erziehungsberechtigte von Minderjährigen als Kontakte.
 - **Beitragsmodell je Mitgliedsart**: Beginn des Beitragsjahres, anteiliger
   erster Beitrag, Aufnahmegebühr, Beitragsleistung mit Steuerprofil.
+- **Automatische Verlängerung**: abgelaufene Mitgliedschaften bekommen den nächsten Zeitraum, eine
+  offene Rechnung mit eigener Fälligkeit und die E-Mail mit dem PDF; der Verein einen Bericht.
 - **Beitragslauf** mit Vorschau: Beitragsperiode und verknüpfte Rechnung je
   Mitglied, einmal je Periode; **Ermäßigungen** nach Alter, mit Nachweis oder als
   Befreiung; **Familien** mit gemeinsamem Zahler, Rabatt oder Höchstbetrag;

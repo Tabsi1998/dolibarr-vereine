@@ -67,6 +67,7 @@ require_once __DIR__.'/../class/vereinefeediscountstore.class.php';
 require_once __DIR__.'/../class/vereinefeefamilystore.class.php';
 require_once __DIR__.'/../class/vereineexits.class.php';
 require_once __DIR__.'/../class/vereinesepastore.class.php';
+require_once __DIR__.'/../class/vereinefeeauto.class.php';
 
 $langs->loadLangs(array('admin', 'members', 'vereine@vereine'));
 
@@ -91,6 +92,8 @@ $exits = new VereineExits($db);
 $exitEdit = $exits->rule();
 $sepaStore = new VereineSepaStore($db);
 $sepaDays = (string) $sepaStore->noticeDays();
+$feeAuto = new VereineFeeAuto($db);
+$autoEdit = VereineFeeAuto::setting();
 $modes = array(
 	VereineFeeDiscounts::MODE_PERCENT => $langs->trans('VereineDiscountMode_percent'),
 	VereineFeeDiscounts::MODE_AMOUNT => $langs->trans('VereineDiscountMode_amount'),
@@ -170,6 +173,20 @@ if ($action === 'savediscount') {
 		exit;
 	}
 	setEventMessages($result < 0 ? $sepaStore->error : $langs->trans('VereineSepaErrorDays'), null, 'errors');
+} elseif ($action === 'saveauto') {
+	$autoEdit = array('active' => GETPOSTINT('auto_active') === 1, 'report' => GETPOST('auto_report', 'alphanohtml'), 'due' => GETPOST('auto_due', 'aZ09'), 'days' => GETPOST('auto_days', 'alpha'),
+		'month' => GETPOSTINT('auto_month'), 'day' => GETPOSTINT('auto_day'), 'template' => GETPOSTINT('auto_template'));
+	$result = $feeAuto->save($autoEdit);
+	if ($result > 0) {
+		setEventMessages($langs->trans('VereineFeeAutoSaved'), null, 'mesgs');
+		header('Location: '.$_SERVER['PHP_SELF'].'#vereinefeeauto');
+		exit;
+	}
+	if ($result < 0) {
+		setEventMessages($feeAuto->error, null, 'errors');
+	} else {
+		setEventMessages(null, array_map(array($langs, 'trans'), $feeAuto->errors), 'errors');
+	}
 } elseif ($action === 'saveexitrule') {
 	$exitEdit = array('months' => GETPOST('exit_months', 'alpha'), 'at' => GETPOST('exit_at', 'aZ09'), 'start_month' => GETPOSTINT('exit_start_month'));
 	$result = $exits->saveRule($exitEdit['months'], $exitEdit['at'], $exitEdit['start_month']);
@@ -428,6 +445,60 @@ print '<table class="border centpercent">';
 print '<tr><td class="titlefieldcreate fieldrequired"><label for="sepa_notice_days">'.$langs->trans('VereineSepaNoticeDays').'</label></td>';
 print '<td><input type="number" min="1" max="'.VereineSepa::MAX_NOTICE_DAYS.'" id="sepa_notice_days" name="sepa_notice_days" class="width50" value="'.dol_escape_htmltag($sepaDays).'">';
 print ' <span class="opacitymedium small">'.$langs->trans('VereineSepaNoticeDaysHelp').'</span></td></tr>';
+print '</table>';
+print '<div class="center"><input type="submit" class="button button-save" value="'.dol_escape_htmltag($langs->transnoentitiesnoconv('Save')).'"></div>';
+print '</form><br>';
+
+// Automatic renewal: due day, e-mail and the scheduled job.
+print load_fiche_titre($langs->trans('VereineFeeAutoTitle'), '', '', 0, 'vereinefeeauto');
+print '<div class="info" data-feeauto-howto="1"><ul>';
+foreach (array('VereineFeeAutoHowToWho', 'VereineFeeAutoHowToManual', 'VereineFeeAutoHowToMail', 'VereineFeeAutoHowToStart') as $line) {
+	print '<li>'.$langs->trans($line).'</li>';
+}
+print '</ul></div>';
+$autoRun = new VereineFeeRun($db);
+$autoOpen = $feeAuto->open($autoRun);
+$autoTotal = 0.0;
+foreach ($autoOpen['renew'] as $row) {
+	$autoTotal += $row['fee']['total'];
+}
+// What switching on does at the next run, in real numbers, before anybody switches it on.
+print '<div class="'.($autoOpen['renew'] ? 'warning' : 'info').'" data-feeauto-renew="'.count($autoOpen['renew']).'" data-feeauto-manual="'.count($autoOpen['manual']).'">';
+print $langs->trans(VereineFeeAuto::setting()['active'] ? 'VereineFeeAutoNextOn' : 'VereineFeeAutoNextOff', count($autoOpen['renew']), price($autoTotal, 0, $langs, 1, -1, -1, $conf->currency), count($autoOpen['manual']));
+print ' <a href="'.dol_buildpath('/vereine/fees_run.php', 1).'">'.$langs->trans('VereineMenuFeeRun').'</a></div>';
+if (!isModEnabled('cron')) {
+	print '<div class="warning" data-feeauto-cron="off">'.$langs->trans('VereineFeeAutoNoCron').'</div>';
+}
+$dueOptions = array();
+foreach (VereineFeeAutoRules::DUES as $due) {
+	$dueOptions[$due] = $langs->trans('VereineFeeDue_'.$due);
+}
+$dueMonths = array();
+foreach (VereineFeeModel::MONTHS as $number => $monthKey) {
+	if ($number > 0) {
+		$dueMonths[$number] = $langs->trans($monthKey);
+	}
+}
+print '<form method="POST" action="'.$_SERVER['PHP_SELF'].'" name="vereinefeeauto">';
+print '<input type="hidden" name="token" value="'.newToken().'">';
+print '<input type="hidden" name="action" value="saveauto">';
+print '<table class="border centpercent">';
+print '<tr><td class="titlefieldcreate"><label for="auto_active">'.$langs->trans('VereineFeeAutoActive').'</label></td>';
+print '<td><input type="checkbox" id="auto_active" name="auto_active" value="1"'.($autoEdit['active'] ? ' checked' : '').'></td></tr>';
+print '<tr><td class="fieldrequired"><label for="auto_due">'.$langs->trans('VereineFeeDue').'</label></td>';
+print '<td>'.Form::selectarray('auto_due', $dueOptions, $autoEdit['due'], 0, 0, 0, '', 0, 0, 0, '', 'minwidth300').' <span class="opacitymedium small">'.$langs->trans('VereineFeeDueHelp').'</span></td></tr>';
+print '<tr><td><label for="auto_days">'.$langs->trans('VereineFeeDueDays').'</label></td>';
+print '<td><input type="number" min="1" max="'.VereineFeeAutoRules::MAX_DAYS.'" id="auto_days" name="auto_days" class="width50" value="'.dol_escape_htmltag((string) $autoEdit['days']).'"></td></tr>';
+print '<tr><td><label for="auto_day">'.$langs->trans('VereineFeeDueDate').'</label></td>';
+print '<td><input type="number" min="1" max="31" id="auto_day" name="auto_day" class="width50" value="'.((int) $autoEdit['day']).'"> ';
+print Form::selectarray('auto_month', $dueMonths, $autoEdit['month'], 0, 0, 0, '', 0, 0, 0, '', 'minwidth150');
+print ' <span class="opacitymedium small">'.$langs->trans('VereineFeeDueDateHelp', VereineFeeAutoRules::MIN_DAYS).'</span></td></tr>';
+print '<tr><td><label for="auto_template">'.$langs->trans('VereineFeeMailTemplate').'</label></td><td>';
+print Form::selectarray('auto_template', array(0 => $langs->trans('VereineFeeMailTemplateNone')) + (new VereineFeeMail($db))->templates(), $autoEdit['template'], 0, 0, 0, '', 0, 0, 0, '', 'minwidth300');
+print ' <span class="opacitymedium small">'.$langs->trans('VereineFeeMailTemplateHelp').'</span></td></tr>';
+print '<tr><td><label for="auto_report">'.$langs->trans('VereineFeeAutoReport').'</label></td>';
+print '<td><input type="email" id="auto_report" name="auto_report" class="minwidth300" value="'.dol_escape_htmltag($autoEdit['report']).'" placeholder="'.dol_escape_htmltag(VereineMail::sender()).'">';
+print ' <span class="opacitymedium small">'.$langs->trans('VereineFeeAutoReportHelp').'</span></td></tr>';
 print '</table>';
 print '<div class="center"><input type="submit" class="button button-save" value="'.dol_escape_htmltag($langs->transnoentitiesnoconv('Save')).'"></div>';
 print '</form><br>';
