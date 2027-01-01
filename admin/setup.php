@@ -99,7 +99,7 @@ if ($action == 'savemail') {
 	if ($to === '') {
 		setEventMessages($langs->trans('VereineMailTestNoAddress'), null, 'errors');
 	} elseif ($mailer->send($langs->transnoentities('VereineMailTestSubject'), $to, $langs->transnoentities('VereineMailTestText', VereineMail::from()), 'vereinetest')) {
-		setEventMessages($langs->trans('VereineMailTestSent', $to, dol_escape_htmltag(VereineMail::from())), null, 'mesgs');
+		setEventMessages(dol_escape_htmltag($langs->transnoentities('VereineMailTestSent', $to, VereineMail::from())), null, 'mesgs');
 		header('Location: '.$_SERVER['PHP_SELF'].'#vereinemail');
 		exit;
 	} else {
@@ -264,7 +264,7 @@ print '<div class="opacitymedium small">'.$langs->trans('VereineMailFromNameHelp
 print '<tr><td><label for="VEREINE_MAIL_FROM">'.$langs->trans('VereineMailFrom').'</label></td>';
 print '<td><input type="email" id="VEREINE_MAIL_FROM" name="VEREINE_MAIL_FROM" class="minwidth300" maxlength="128" value="'.dol_escape_htmltag(getDolGlobalString(VereineMail::CONST_FROM)).'"';
 print ' placeholder="'.dol_escape_htmltag(getDolGlobalString('MAIN_MAIL_EMAIL_FROM')).'">';
-print '<div class="opacitymedium small">'.$langs->trans('VereineMailFromHelp', dol_escape_htmltag(VereineMail::from())).'</div></td></tr></table>';
+print '<div class="opacitymedium small">'.dol_escape_htmltag($langs->transnoentities('VereineMailFromHelp', VereineMail::from())).'</div></td></tr></table>';
 print '<div class="center"><input type="submit" class="button button-save" value="'.dol_escape_htmltag($langs->trans('Save')).'"></div>';
 print '</form>';
 print '<form method="POST" action="'.$_SERVER['PHP_SELF'].'#vereinemail" name="vereinetestmail" class="center paddingtop">';
