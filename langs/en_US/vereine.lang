@@ -1693,7 +1693,9 @@ VereineStatuteSourcesFrom=Kommt aus
 # E-Mail-Versand (#168)
 VereineMailTitle=E-Mails des Vereins
 VereineMailHowTo=Von dieser Adresse gehen Einladungen, Protokolle, Umlaufbeschlüsse und Erinnerungen hinaus. Viele Mailserver erlauben nur die Adresse, mit der sich Dolibarr am Mailserver anmeldet – dann muss genau sie hier stehen.
-VereineMailFrom=Absender
+VereineMailFromName=Absendername
+VereineMailFromNameHelp=Dieser Name steht bei den Empfängern vor der Adresse. Leer lassen, um den Namen des Vereins zu verwenden.
+VereineMailFrom=Absender-Adresse
 VereineMailFromHelp=Leer lassen, um Dolibarrs Absender für automatische E-Mails zu verwenden. Derzeit gesendet wird als: %s
 VereineMailSenderSaved=Der Absender ist gespeichert.
 VereineMailSenderInvalid=Das ist keine gültige E-Mail-Adresse.

@@ -34,6 +34,8 @@ class VereineMail
 {
 	/** Sender address for the e-mails of the association. */
 	const CONST_FROM = 'VEREINE_MAIL_FROM';
+	/** Name shown in front of the sender address, empty for the name of the association. */
+	const CONST_FROM_NAME = 'VEREINE_MAIL_FROM_NAME';
 
 	/**
 	 * @var DoliDB Database handler
@@ -72,6 +74,24 @@ class VereineMail
 	}
 
 	/**
+	 * The sender as the recipient sees it: the chosen name, else the name of the association, and the address.
+	 *
+	 * @return string
+	 */
+	public static function from()
+	{
+		global $mysoc;
+
+		$name = VereineMailRules::senderName(getDolGlobalString(self::CONST_FROM_NAME));
+		$address = self::sender();
+		if ($name === '') {
+			return VereineMailRules::named((string) $mysoc->name, $address);
+		}
+		// The chosen name also replaces one that Dolibarr's own sender already has.
+		return VereineMailRules::named($name, preg_match('/<([^<>]+)>\s*$/', $address, $match) ? $match[1] : $address);
+	}
+
+	/**
 	 * Send one e-mail.
 	 *
 	 * @param string   $subject Subject
@@ -89,7 +109,7 @@ class VereineMail
 		require_once DOL_DOCUMENT_ROOT.'/core/class/CMailFile.class.php';
 
 		$this->error = '';
-		$mail = new CMailFile($subject, $to, self::sender(), $body, $files, $mimes, $names, '', '', 0, $html ? 1 : 0, '', '', $trackid);
+		$mail = new CMailFile($subject, $to, self::from(), $body, $files, $mimes, $names, '', '', 0, $html ? 1 : 0, '', '', $trackid);
 		if ($mail->sendfile()) {
 			return true;
 		}
@@ -101,9 +121,10 @@ class VereineMail
 	 * Store the sender of the association.
 	 *
 	 * @param string $address Sender, empty for Dolibarr's sender
+	 * @param string $name    Name in front of it, empty for the name of the association
 	 * @return int 1 when stored, 0 when the address is no address, -1 on error
 	 */
-	public function saveSender($address)
+	public function saveSender($address, $name)
 	{
 		global $conf;
 
@@ -113,7 +134,12 @@ class VereineMail
 		if ($address !== '' && !VereineMailRules::validSender($address)) {
 			return 0;
 		}
-		return dolibarr_set_const($this->db, self::CONST_FROM, $address, 'chaine', 0, '', $conf->entity) > 0 ? 1 : -1;
+		foreach (array(self::CONST_FROM => $address, self::CONST_FROM_NAME => VereineMailRules::senderName($name)) as $const => $value) {
+			if (dolibarr_set_const($this->db, $const, $value, 'chaine', 0, '', $conf->entity) <= 0) {
+				return -1;
+			}
+		}
+		return 1;
 	}
 
 	/**

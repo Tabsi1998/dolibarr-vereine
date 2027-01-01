@@ -341,7 +341,7 @@ class VereineMinutes
 		$statutes = new VereineStatutes($this->db);
 		$kind = $audience === self::AUDIENCE_BOARD ? VereineMeetingRules::KIND_BOARD : VereineMeetingRules::KIND_GENERAL;
 		$recipients = VereineMeetingRules::recipients($kind, $meetings->members($meeting['day']), $statutes->rules());
-		$from = VereineMail::sender();
+		$from = VereineMail::from();
 		$templates = new VereineMailTemplates($this->db);
 		$sent = 0;
 		$without = 0;

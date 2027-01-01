@@ -100,4 +100,29 @@ class VereineMailRules
 	{
 		return (bool) preg_match('/^[^\s@<>]+@[^\s@<>]+\.[a-z]{2,}$/i', trim((string) $address));
 	}
+
+	/**
+	 * A name as it can stand in front of an address: characters that end or split an address are dropped.
+	 *
+	 * @param string $name Name
+	 * @return string
+	 */
+	public static function senderName($name)
+	{
+		return trim((string) preg_replace('/[\s<>"\\\\,;:@]+/u', ' ', (string) $name));
+	}
+
+	/**
+	 * Sender as the recipient sees it: the name in front of the address, as in Dolibarr's own e-mails.
+	 *
+	 * @param string $name    Name
+	 * @param string $address Address; one that already has a name stays as it is
+	 * @return string
+	 */
+	public static function named($name, $address)
+	{
+		$address = trim((string) $address);
+		$name = self::senderName($name);
+		return $name === '' || !self::validSender($address) ? $address : $name.' <'.$address.'>';
+	}
 }

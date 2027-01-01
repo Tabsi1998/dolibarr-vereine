@@ -359,7 +359,7 @@ class VereineMeetings
 		}
 		$statutes = new VereineStatutes($this->db);
 		$rules = $statutes->rules();
-		$from = VereineMail::sender();
+		$from = VereineMail::from();
 		$members = array();
 		foreach ($this->members($meeting['day']) as $member) {
 			$members[$member['id']] = $member;
